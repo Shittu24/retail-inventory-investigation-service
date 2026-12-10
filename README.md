@@ -10,11 +10,11 @@ A Java service for recording inventory discrepancies so associates can investiga
 - Input validation, structured error responses and health probes.
 - Maven Wrapper and GitHub Actions compilation, integration tests and JAR packaging.
 
-Assignment, comments, resolution and transactional workflow history are implemented. Authentication and manager/associate permissions are now implemented. Application container packaging, a production identity provider and cloud deployment remain future work. CI is implemented; continuous deployment is planned.
+Assignment, comments, resolution, transactional workflow history, authentication and manager/associate permissions are implemented. Docker packaging and a local API/database stack are implemented. A production identity provider and cloud deployment remain future work. CI includes tests, image build and container acceptance checks; continuous deployment is planned.
 
 ## Run locally
 
-Install JDK 21 and Docker Desktop, and start Docker. First execution downloads dependencies and the PostgreSQL image. No separate Maven installation is needed.
+Install Docker Desktop and start it. Docker builds the Java application, so running the container stack requires no host JDK or Maven. First execution downloads the build/runtime images, PostgreSQL and Maven dependencies. To edit/run Java outside Docker, install JDK 21 as well.
 
 PowerShell:
 
@@ -25,13 +25,16 @@ $env:DB_PASSWORD = 'replace-with-your-local-password'
 $env:MANAGER_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'manager-1 password' -AsSecureString)).Password
 $env:ASSOCIATE_ONE_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'associate-1 password' -AsSecureString)).Password
 $env:ASSOCIATE_TWO_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'associate-2 password' -AsSecureString)).Password
-docker compose up -d --wait
-.\mvnw.cmd spring-boot:run
+docker compose up --build -d --wait
 ```
 
 The database listens on localhost:5433 and persists in a Docker volume. The application defaults to localhost:8080. It stays on loopback: HTTPS, protected deployment secrets and abuse protection are required before remote exposure. PORT and SERVER_ADDRESS override the HTTP configuration. DB_URL, DB_USER and DB_PASSWORD configure PostgreSQL; the defaults for URL and user match compose.yaml. DB_PASSWORD and all three account passwords are required. Choose distinct account passwords with at least 12 characters and at most 72 UTF-8 bytes. They are BCrypt-hashed in the in-memory user directory at startup, but original values remain in process environment/configuration; protect that process and do not log its environment. Restart to apply password changes. There is no registration or password-reset API. Changing DB_PASSWORD does not rotate an already initialized database volume's password.
 
-Use Ctrl+C to stop Java and `docker compose stop` to stop PostgreSQL while retaining data. Migrations run on startup; unavailable PostgreSQL prevents successful startup. Flyway clean is disabled. Existing migrations should remain unchanged after release; schema changes need new versioned files.
+Use `docker compose stop` to stop the API and database while retaining data. `docker compose down` also removes the containers/network but retains the named database volume. Do not add `--volumes` unless you intend to delete that stack's database. Migrations run on startup; unavailable PostgreSQL prevents successful startup. Flyway clean is disabled. Existing migrations should remain unchanged after release; schema changes need new versioned files.
+
+For host-Java development instead of the API container, set the same four passwords, then run `docker compose stop api`, `docker compose up -d --wait postgres`, and `.\mvnw.cmd spring-boot:run`. Stop host Java before starting the API container on the same port. Compose validates all required environment values even when selecting only PostgreSQL.
+
+Compose uses the service name `postgres` and port 5432 inside its private network. Host Java uses localhost:5433. In Compose, API_HOST_PORT and DB_HOST_PORT change published ports; PORT, SERVER_ADDRESS and DB_URL are explicitly set inside the API container. Both published ports bind to 127.0.0.1. Optional ignored `.env` files can supply the four values, but do not commit them or print `docker compose config`, which expands their values. Environment variables are not a production secret vault and are visible to users with Docker access.
 
 ## Create and query an investigation
 
@@ -118,7 +121,7 @@ Health GET endpoints remain public. The root URL has no webpage and is denied by
 
 ## Next increments
 
-1. Application container, cloud staging with HTTPS, secret management and deployment checks.
+1. Cloud staging with HTTPS, secret management and deployment checks.
 2. Automated deployment, release/rollback evidence and failure demonstrations.
 3. Production identity provider, account lifecycle and abuse protection.
 4. Optimistic concurrency and request idempotency where justified.
@@ -198,13 +201,17 @@ Read **SecurityConfiguration** to see the account directory, HTTP rules and CSRF
 
 HTTP Basic was chosen to keep local learning manageable without custom token code. Spring Security handles password verification; BCrypt provides salted password hashes in the account directory. An OIDC identity provider is a future alternative for SSO, MFA and account lifecycle.
 
-Credentials are required on every protected request. CSRF remains enabled because browsers can automatically resend Basic credentials. GET /csrf returns the header name and token; retain its session cookie and include the token on writes. That cookie does not authenticate the request. Obtain a new token after expiry or restart. To act as an associate, build the Basic header with that account's credentials and obtain a token with its own web session.
+Credentials are required on every protected request. CSRF remains enabled because browsers can automatically resend Basic credentials. GET /csrf returns the header name and token; retain its session cookie and include the token on writes. That cookie does not authenticate the request. Refresh the CSRF token before every POST: authentication can clear a previous token, and a token from before an application restart is no longer valid. To act as an associate, build the Basic header with that account's credentials and use its own web session.
 
 For example, with the manager headers/session from the create example:
 
 ```powershell
 $ticketUrl = "http://localhost:8080/investigations/$($created.id)"
+$csrf = Invoke-RestMethod 'http://localhost:8080/csrf' -Headers $headers -WebSession $apiSession
+$headers[$csrf.headerName] = $csrf.token
 Invoke-RestMethod -Method Post -Uri "$ticketUrl/assignment" -Headers $headers -WebSession $apiSession -ContentType 'application/json' -Body '{"assignee":"associate-1"}'
+$csrf = Invoke-RestMethod 'http://localhost:8080/csrf' -Headers $headers -WebSession $apiSession
+$headers[$csrf.headerName] = $csrf.token
 Invoke-RestMethod -Method Post -Uri "$ticketUrl/start" -Headers $headers -WebSession $apiSession -ContentType 'application/json' -Body '{}'
 ```
 
@@ -213,3 +220,37 @@ These actions authenticate as manager-1, so that is their recorded history actor
 All unrecognized routes are denied by default. Health reads are public and diagnostic endpoints remain unexposed. An unauthorized UUID lookup may return 403 for an existing record versus 404 for a missing record; response normalization to hide existence is not implemented. Security adds no database migration because accounts are held in memory. There is no password reset, automatic account provisioning, rate limiting or MFA yet.
 
 Spring references: [Basic authentication](https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/basic.html) and [CSRF protection](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html).
+
+## How the Docker packaging works
+
+The Dockerfile has two stages. The first uses a Java 21 JDK and this repository's Maven Wrapper to compile the JAR. The second copies only the JAR into a Java 21 runtime image, leaving Maven, source files and build tools behind. The image runs Java directly as user 10001, so it receives shutdown signals without a shell wrapper.
+
+The build deliberately skips tests because the integration suite needs a Docker daemon. GitHub Actions runs the complete Maven test suite before building the image, then runs container acceptance checks. A successful standalone `docker build` is not evidence that the tests passed.
+
+The `.dockerignore` allowlist excludes Git history, local environment files, build outputs and unrelated files from the build context. No credentials are passed as build arguments or baked into the image. Runtime configuration is supplied by Compose. The API filesystem is read-only, with a small writable /tmp; Linux capabilities are dropped and privilege escalation is disabled. Its memory limit is 512 MB, with up to 75% available to the Java heap. These defaults are for this local workload, not a production sizing benchmark.
+
+Inside Docker, localhost refers to the individual container. That is why DB_URL uses `postgres:5432`, while the API listens on 0.0.0.0 inside its container and is published only on host 127.0.0.1. EXPOSE documents the container port; Compose actually publishes it.
+
+Compose waits for PostgreSQL's health check before starting Java. Flyway then applies migrations, and the API health check polls database-aware readiness. An unhealthy container is not automatically repaired or restarted by this configuration. Liveness intentionally does not depend on PostgreSQL. API shutdown allows 30 seconds, longer than Spring's configured 20-second graceful shutdown phase.
+
+Useful commands after supplying the four environment variables:
+
+```powershell
+docker compose up --build -d --wait
+docker compose ps
+docker compose logs --tail 50 api
+docker compose stop
+```
+
+For container acceptance verification, Docker and Python 3 are required; Python needs no third-party packages:
+
+```powershell
+docker build --tag retail-investigation-service:local .
+python scripts/container_smoke.py
+```
+
+The script creates a uniquely named disposable Compose project, random credentials and dynamically assigned localhost ports. It checks authentication, ownership, a complete investigation lifecycle, authenticated history actors, non-root execution, persistence after API restart, and database-outage readiness/liveness/recovery. Its finally block removes only that test project's containers, network and database volume. It does not test against your normal development database. If the process is forcibly killed, inspect the `investigation-smoke-*` project left behind before cleaning it up.
+
+Current packaging verification on December 10, 2026: the multi-stage image built successfully and the complete disposable container acceptance script passed, including restart persistence and database outage/recovery. The 50 Java-test result above belongs to the security increment; this change does not modify Java application code. CI reruns those tests alongside the new packaging checks. Acceptance tests prove this exercised local scenario, not cloud availability or backup restoration.
+
+GitHub CI performs the same image build and acceptance script after Maven verification. It does not publish an image or deploy a cloud service. Base image tags are version-family tags rather than pinned digests: the process is repeatable, but builds are not guaranteed byte-identical as base images receive updates. Dependabot checks Dockerfile base-image updates weekly. Digest pinning, vulnerability scanning, registry publishing, TLS and production secret management remain future work.

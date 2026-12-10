@@ -1,4 +1,38 @@
 services:
+  api:
+    build: .
+    image: retail-investigation-service:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Listen on the container network; publish only to the host loopback below.
+      SERVER_ADDRESS: 0.0.0.0
+      PORT: 8080
+      DB_URL: jdbc:postgresql://postgres:5432/investigations
+      DB_USER: investigations
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD for your local database}
+      MANAGER_PASSWORD: ${MANAGER_PASSWORD:?Set MANAGER_PASSWORD}
+      ASSOCIATE_ONE_PASSWORD: ${ASSOCIATE_ONE_PASSWORD:?Set ASSOCIATE_ONE_PASSWORD}
+      ASSOCIATE_TWO_PASSWORD: ${ASSOCIATE_TWO_PASSWORD:?Set ASSOCIATE_TWO_PASSWORD}
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health/readiness"]
+      start_period: 40s
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
   postgres:
     image: postgres:17-alpine
     environment:
@@ -6,7 +40,7 @@ services:
       POSTGRES_USER: investigations
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD for your local database}
     ports:
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${DB_HOST_PORT:-5433}:5432"
     volumes:
       - investigation-data:/var/lib/postgresql/data
     healthcheck:
