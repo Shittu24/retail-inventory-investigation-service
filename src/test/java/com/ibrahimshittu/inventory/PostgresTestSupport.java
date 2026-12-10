@@ -11,6 +11,9 @@ abstract class PostgresTestSupport {
 
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
+        registry.add("app.security.manager-password", () -> "test-only-password");
+        registry.add("app.security.associate-one-password", () -> "test-only-password");
+        registry.add("app.security.associate-two-password", () -> "test-only-password");
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);

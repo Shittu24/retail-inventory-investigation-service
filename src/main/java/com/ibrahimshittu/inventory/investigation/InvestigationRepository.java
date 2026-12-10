@@ -38,12 +38,17 @@ public class InvestigationRepository {
     }
 
     public List<Investigation> search(String storeId, String sku, Investigation.Status status,
-                                      int page, int size) {
+                                      int page, int size, String visibleAssignee) {
         StringBuilder sql = new StringBuilder("SELECT * FROM investigations WHERE 1=1");
         var params = new HashMap<String, Object>();
         if (storeId != null) { sql.append(" AND store_id = :store"); params.put("store", storeId); }
         if (sku != null) { sql.append(" AND sku = :sku"); params.put("sku", sku); }
         if (status != null) { sql.append(" AND status = :status"); params.put("status", status.name()); }
+        if (visibleAssignee != null) {
+            sql.append(" AND assignee = :visibleAssignee");
+            params.put("visibleAssignee", visibleAssignee);
+        }
+
         sql.append(" ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset");
         params.put("limit", size + 1);
         params.put("offset", (long) page * size);

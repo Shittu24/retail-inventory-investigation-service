@@ -10,7 +10,7 @@ A Java service for recording inventory discrepancies so associates can investiga
 - Input validation, structured error responses and health probes.
 - Maven Wrapper and GitHub Actions compilation, integration tests and JAR packaging.
 
-Assignment, comments, resolution and transactional workflow history are implemented. Authentication, application container packaging and cloud deployment are not implemented. CI is implemented; continuous deployment is planned.
+Assignment, comments, resolution and transactional workflow history are implemented. Authentication and manager/associate permissions are now implemented. Application container packaging, a production identity provider and cloud deployment remain future work. CI is implemented; continuous deployment is planned.
 
 ## Run locally
 
@@ -21,17 +21,28 @@ PowerShell:
 ```powershell
 # Choose a local development password; do not commit it.
 $env:DB_PASSWORD = 'replace-with-your-local-password'
+# Prompts keep account password values out of command history.
+$env:MANAGER_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'manager-1 password' -AsSecureString)).Password
+$env:ASSOCIATE_ONE_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'associate-1 password' -AsSecureString)).Password
+$env:ASSOCIATE_TWO_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'associate-2 password' -AsSecureString)).Password
 docker compose up -d --wait
 .\mvnw.cmd spring-boot:run
 ```
 
-The database listens on localhost:5433 and persists in a Docker volume. The application defaults to localhost:8080. It intentionally binds to loopback because authentication is not yet implemented. PORT and SERVER_ADDRESS override the HTTP configuration. DB_URL, DB_USER and DB_PASSWORD configure PostgreSQL; the defaults for URL and user match compose.yaml. DB_PASSWORD is required for local application startup.
+The database listens on localhost:5433 and persists in a Docker volume. The application defaults to localhost:8080. It stays on loopback: HTTPS, protected deployment secrets and abuse protection are required before remote exposure. PORT and SERVER_ADDRESS override the HTTP configuration. DB_URL, DB_USER and DB_PASSWORD configure PostgreSQL; the defaults for URL and user match compose.yaml. DB_PASSWORD and all three account passwords are required. Choose distinct account passwords with at least 12 characters and at most 72 UTF-8 bytes. They are BCrypt-hashed in the in-memory user directory at startup, but original values remain in process environment/configuration; protect that process and do not log its environment. Restart to apply password changes. There is no registration or password-reset API. Changing DB_PASSWORD does not rotate an already initialized database volume's password.
 
 Use Ctrl+C to stop Java and `docker compose stop` to stop PostgreSQL while retaining data. Migrations run on startup; unavailable PostgreSQL prevents successful startup. Flyway clean is disabled. Existing migrations should remain unchanged after release; schema changes need new versioned files.
 
 ## Create and query an investigation
 
 ```powershell
+$credentialBytes = [System.Text.Encoding]::UTF8.GetBytes("manager-1:$env:MANAGER_PASSWORD")
+$headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String($credentialBytes) }
+
+# Retain the session cookie; send the token on writes.
+$csrf = Invoke-RestMethod 'http://localhost:8080/csrf' -Headers $headers -SessionVariable apiSession
+$headers[$csrf.headerName] = $csrf.token
+
 $body = @{
     sourceSystem = 'retail-simulator'
     sourceRunId = 'phase1-pilot'
@@ -45,9 +56,9 @@ $body = @{
     priority = 'HIGH'
 } | ConvertTo-Json
 
-$created = Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/investigations' -ContentType 'application/json' -Body $body
-Invoke-RestMethod "http://localhost:8080/investigations/$($created.id)"
-Invoke-RestMethod 'http://localhost:8080/investigations?storeId=ST-0001&sku=SKU-00001&status=OPEN&page=0&size=20'
+$created = Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/investigations' -Headers $headers -WebSession $apiSession -ContentType 'application/json' -Body $body
+Invoke-RestMethod "http://localhost:8080/investigations/$($created.id)" -Headers $headers
+Invoke-RestMethod 'http://localhost:8080/investigations?storeId=ST-0001&sku=SKU-00001&status=OPEN&page=0&size=20' -Headers $headers
 ```
 
 POST returns 201 with a Location header, generated UUID, OPEN status and database creation timestamp. Variance is counted minus expected: 89 - 92 = -3. Positive variance represents an overage. Equal counts are rejected because there is no discrepancy.
@@ -65,11 +76,13 @@ GET filters are optional exact matches. Results sort by creation time and UUID d
 | Created | 201 |
 | Retrieved or searched | 200 |
 | Invalid input or equal counts | 400 |
+| Missing/incorrect credentials on a protected read | 401 |
+| Insufficient permissions or missing/invalid CSRF token on a write | 403 |
 | Investigation ID not found | 404 |
 | Duplicate source reconciliation | 409 |
 | Database operation failure handled by the API | 503 |
 
-Errors use ProblemDetail responses without SQL or driver exception details. A database failure does not trigger automatic data repair or request replay. After an ambiguous network failure, check the source key through your records before retrying; a retry may receive 409 because the first request committed.
+Business errors use ProblemDetail without SQL/driver details. Filter-level errors use Spring Security defaults; clients should not assume every error has the same JSON shape. Missing CSRF can cause 403 before credentials are checked. A database failure does not trigger automatic data repair or request replay. After an ambiguous network failure, check the source key through your records before retrying; a retry may receive 409 because the first request committed.
 
 ## Why these choices?
 
@@ -91,26 +104,26 @@ With Docker running:
 .\mvnw.cmd --batch-mode --no-transfer-progress verify
 ```
 
-On macOS/Linux use `./mvnw`. Tests start their own disposable PostgreSQL container; they do not use the Compose database. Docker is required; tests are not silently skipped when it is unavailable.
+On macOS/Linux use `./mvnw`. Tests start their own disposable PostgreSQL container with test-only account credentials; they do not use Compose or require your application passwords. Docker is required; tests are not silently skipped when it is unavailable.
 
-Local verification on December 10, 2026: **38 tests passed, zero failures/errors/skips**. Coverage includes HTTP health endpoints, migration application, create/read persistence checked through a separate database connection, invalid payloads, duplicate and concurrent submissions, overages, search pagination and direct database constraint enforcement. Workflow checks cover the full lifecycle, immutable evidence, history pagination, rejected transitions, reassignment, concurrent starts, and rollback when history insertion fails. These checks do not establish production load capacity, authentication security or database-outage recovery behavior.
+Local verification on December 10, 2026: **50 tests passed, zero failures/errors/skips**. Coverage includes HTTP health endpoints, migration application, create/read persistence checked through a separate database connection, invalid payloads, duplicate and concurrent submissions, overages, search pagination and direct database constraint enforcement. Workflow checks cover the full lifecycle, immutable evidence, history pagination, rejected transitions, reassignment, concurrent starts, and rollback when history insertion fails. Security checks cover credentials, roles, ownership, reassignment, forged actors, known assignees, password configuration and CSRF protection, including refusal to authenticate from a CSRF session cookie alone. Historical increments passed 33 tests for persistence and 38 for workflow, with successful CI. These checks do not establish production load capacity, comprehensive security or disaster recovery.
 
-After verification, the executable JAR is `target/retail-inventory-investigation-service-0.0.1-SNAPSHOT.jar`. Run it with `java -jar` and the same database environment settings.
+After verification, the executable JAR is `target/retail-inventory-investigation-service-0.0.1-SNAPSHOT.jar`. Run it with `java -jar` and the same database and account environment settings.
 
 - `/actuator/health`: aggregate health; internal details hidden.
 - `/actuator/health/liveness`: application liveness, independent of database health.
 - `/actuator/health/readiness`: application readiness plus database health.
 
-The root URL has no webpage. Database readiness is a point-in-time health signal, not a guarantee that a later business operation succeeds.
+Health GET endpoints remain public. The root URL has no webpage and is denied by the default security rule. Database readiness is a point-in-time health signal, not a guarantee that a later business operation succeeds.
 
 ## Next increments
 
-1. Verified user identities and role-based workflow permissions.
-2. Authentication, authorization and concurrent-update handling.
-3. Application container, cloud staging, secret management and deployment checks.
-4. Failure demonstrations, release and rollback evidence.
+1. Application container, cloud staging with HTTPS, secret management and deployment checks.
+2. Automated deployment, release/rollback evidence and failure demonstrations.
+3. Production identity provider, account lifecycle and abuse protection.
+4. Optimistic concurrency and request idempotency where justified.
 
-Do not expose this unauthenticated increment publicly. Do not commit passwords, local environment files, generated builds or customer data. Work in focused branches and pull requests; dependency updates require review and passing tests.
+Keep this local increment on loopback. HTTP Basic sends credentials on each request; Base64 is not encryption, and HTTPS is required before remote exposure. Do not commit passwords, local environment files, generated builds or customer data. Work in focused branches and pull requests; dependency updates require review and passing tests.
 
 ## Investigation workflow
 
@@ -118,33 +131,33 @@ Think of an investigation as a work ticket. Finding a difference creates the tic
 
 | Request under /investigations/{id} | Required JSON fields | Result |
 | --- | --- | --- |
-| POST /assignment | actor, assignee | 200, updated investigation |
-| POST /comments | actor, text | 204, comment saved in history |
-| POST /start | actor | 200, status IN_PROGRESS |
-| POST /resolution | actor, resolution | 200, status RESOLVED |
+| POST /assignment | assignee | 200, updated investigation |
+| POST /comments | text | 204, comment saved in history |
+| POST /start | Empty object {} | 200, status IN_PROGRESS |
+| POST /resolution | resolution | 200, status RESOLVED |
 | GET /history?afterId=0&size=20 | None | 200, chronological event array |
 
 For example, after creating an investigation, send these JSON bodies in order:
 
 ```json
-{"actor":"manager-1","assignee":"associate-1"}
+{"assignee":"associate-1"}
 ```
 
 ```json
-{"actor":"associate-1","text":"Checking the back room before recounting."}
+{"text":"Checking the back room before recounting."}
 ```
 
 ```json
-{"actor":"associate-1"}
+{}
 ```
 
 ```json
-{"actor":"associate-1","resolution":"Recount confirmed three missing units; cause remains unknown."}
+{"resolution":"Recount confirmed three missing units; cause remains unknown."}
 ```
 
-The allowed path is OPEN ? IN_PROGRESS ? RESOLVED. Assignment does not automatically start work. An assignee is required before starting; a nonblank resolution of at most 2,000 characters is required to resolve. Actor and assignee follow the same identifier format as store IDs. Reassignment is allowed before resolution; assigning the same person again returns 409. Closed investigations reject further comments, assignment and transitions. Reopening is not implemented.
+The allowed path is OPEN -> IN_PROGRESS -> RESOLVED. Assignment does not automatically start work. An assignee is required before starting; a nonblank resolution of at most 2,000 characters is required to resolve. Assignees must be known associate accounts. Send the Basic header, CSRF header and matching session cookie with these POSTs, just as in the create example. Reassignment is allowed before resolution; assigning the same person again returns 409. Closed investigations reject further comments, assignment and transitions. Reopening is not implemented.
 
-A resolution records a finding; it does not change inventory balances or prove theft. Original count evidence stays unchanged. These actor names are caller-supplied labels, not authenticated identities, and assignees are not checked against a user directory. The service currently does not enforce that the actor is the assigned person.
+A resolution records a finding; it does not change inventory balances or prove theft. Original count evidence stays unchanged. Actor fields are no longer accepted in requests. New history entries use the authenticated account name. Earlier actor labels remain unchanged and must not be described as verified identities. Legacy assignees are not automatically migrated; a manager can reassign an unresolved investigation.
 
 History stores assignment changes (including the previous assignee), comments, starts and resolutions. Creation evidence remains on the investigation itself; there is no separate CREATED event and no fabricated history for older records. History is append-only through this API, but a database administrator can still modify it: this is not tamper-proof storage. No update/delete event endpoint exists. A foreign key prevents deleting a parent while history exists.
 
@@ -161,8 +174,42 @@ Follow a request in this order:
 5. **ApiExceptionHandler:** converts expected failures into HTTP responses, such as 409 for an invalid transition.
 6. **V2 migration:** adds workflow fields and the event table without rewriting the original V1 migration.
 
-Each mutation uses @Transactional. Updating the investigation and inserting its history either both commit or both roll back. SELECT FOR UPDATE locks just that investigation's row until the transaction ends. A second request waits, then checks the latest status. In a concurrent start, one succeeds and the other receives 409.
+Each mutation uses @Transactional. Updating the investigation and inserting its history either both commit or both roll back. SELECT FOR UPDATE locks just that investigation's row until the transaction ends. A second request waits, then checks the latest ownership and status. Ownership is checked after locking so an old assignee cannot race reassignment. In a concurrent start, one succeeds and the other receives 409.
 
 Row locking is a straightforward choice for this small workflow, but busy tickets can make callers wait. It also does not detect a person submitting an old screen: sequential reassignments remain allowed and the later one wins. Version-based optimistic concurrency would address stale-client edits in a future increment. Automatic retries and request idempotency are not implemented; repeated comments can create duplicate events.
 
 The tests use actual PostgreSQL to check the lifecycle and concurrency behavior. A deliberate test-only constraint rejects a history insert; the test verifies that the assignment is rolled back too. This demonstrates why a transaction matters, beyond merely seeing a successful response.
+
+## Authentication and permissions
+
+| Action | manager-1 | associate-1 / associate-2 |
+| --- | --- | --- |
+| Create | Yes | No |
+| Assign or reassign | To a known associate | No |
+| Search | All investigations | Only currently assigned investigations |
+| Read investigation or history | All | Only currently assigned investigations |
+| Comment, start or resolve | Subject to workflow rules | Assigned investigations, subject to workflow rules |
+
+Only these three accounts exist in this increment. Unknown assignees or manager assignees return 400. Ownership applies to direct UUID URLs and history, not just search. Search filters ownership in SQL before pagination. Reassignment removes the former associate's access, including history. Managers retain full access.
+
+Authentication checks who supplied valid account credentials. Authorization separately decides whether that account may act on a particular record. The account name comes from Spring Security's principal, never a JSON actor field. This verifies a configured account, not the real-world person operating a client.
+
+Read **SecurityConfiguration** to see the account directory, HTTP rules and CSRF setup. Read **InvestigationAccess** to see role and ownership decisions. The existing services invoke these checks, and workflow changes check ownership inside the locked transaction. Constructor injection supplies the access component just like a repository.
+
+HTTP Basic was chosen to keep local learning manageable without custom token code. Spring Security handles password verification; BCrypt provides salted password hashes in the account directory. An OIDC identity provider is a future alternative for SSO, MFA and account lifecycle.
+
+Credentials are required on every protected request. CSRF remains enabled because browsers can automatically resend Basic credentials. GET /csrf returns the header name and token; retain its session cookie and include the token on writes. That cookie does not authenticate the request. Obtain a new token after expiry or restart. To act as an associate, build the Basic header with that account's credentials and obtain a token with its own web session.
+
+For example, with the manager headers/session from the create example:
+
+```powershell
+$ticketUrl = "http://localhost:8080/investigations/$($created.id)"
+Invoke-RestMethod -Method Post -Uri "$ticketUrl/assignment" -Headers $headers -WebSession $apiSession -ContentType 'application/json' -Body '{"assignee":"associate-1"}'
+Invoke-RestMethod -Method Post -Uri "$ticketUrl/start" -Headers $headers -WebSession $apiSession -ContentType 'application/json' -Body '{}'
+```
+
+These actions authenticate as manager-1, so that is their recorded history actor.
+
+All unrecognized routes are denied by default. Health reads are public and diagnostic endpoints remain unexposed. An unauthorized UUID lookup may return 403 for an existing record versus 404 for a missing record; response normalization to hide existence is not implemented. Security adds no database migration because accounts are held in memory. There is no password reset, automatic account provisioning, rate limiting or MFA yet.
+
+Spring references: [Basic authentication](https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/basic.html) and [CSRF protection](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html).

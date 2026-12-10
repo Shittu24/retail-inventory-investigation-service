@@ -11,21 +11,17 @@ public final class WorkflowRequests {
     }
 
     public record Assignment(
-            @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String actor,
             @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String assignee) {
     }
 
     public record Comment(
-            @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String actor,
             @NotBlank @Size(max = 2000) String text) {
     }
 
-    public record Start(
-            @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String actor) {
+    public record Start() {
     }
 
     public record Resolution(
-            @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String actor,
             @NotBlank @Size(max = 2000) String resolution) {
     }
 }

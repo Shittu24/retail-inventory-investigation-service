@@ -32,7 +32,7 @@ class HealthEndpointTests extends PostgresTestSupport {
     @ParameterizedTest
     @ValueSource(strings = {"/actuator/env", "/actuator/configprops", "/actuator/beans"})
     void diagnosticEndpointsAreNotExposed(String path) throws Exception {
-        assertEquals(404, get(path).statusCode());
+        assertEquals(401, get(path).statusCode());
     }
 
     private HttpResponse<String> get(String path) throws Exception {

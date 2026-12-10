@@ -1,5 +1,6 @@
 package com.ibrahimshittu.inventory.investigation;
 
+import com.ibrahimshittu.inventory.security.InvestigationAccess;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -10,14 +11,19 @@ public class WorkflowService {
 
     private final WorkflowRepository workflowRepository;
     private final InvestigationService investigationService;
+    private final InvestigationAccess access;
 
-    public WorkflowService(WorkflowRepository workflowRepository, InvestigationService investigationService) {
+    public WorkflowService(WorkflowRepository workflowRepository, InvestigationService investigationService,
+                           InvestigationAccess access) {
         this.workflowRepository = workflowRepository;
         this.investigationService = investigationService;
+        this.access = access;
     }
 
     @Transactional
     public Investigation assign(UUID id, WorkflowRequests.Assignment request) {
+        access.requireManager();
+        access.requireKnownAssociate(request.assignee());
         Investigation investigation = lockAndFind(id);
         requireUnresolved(investigation);
 
@@ -27,7 +33,7 @@ public class WorkflowService {
 
         String previousAssignee = investigation.assignee() == null ? "unassigned" : investigation.assignee();
         workflowRepository.assign(id, request.assignee());
-        workflowRepository.addEvent(id, "ASSIGNED", request.actor(),
+        workflowRepository.addEvent(id, "ASSIGNED", access.username(),
                 "Assignment changed from " + previousAssignee + " to " + request.assignee());
 
         return investigationService.find(id);
@@ -46,7 +52,7 @@ public class WorkflowService {
         }
 
         workflowRepository.start(id);
-        workflowRepository.addEvent(id, "STARTED", request.actor(), "Status changed from OPEN to IN_PROGRESS");
+        workflowRepository.addEvent(id, "STARTED", access.username(), "Status changed from OPEN to IN_PROGRESS");
 
         return investigationService.find(id);
     }
@@ -61,7 +67,7 @@ public class WorkflowService {
 
         String resolution = request.resolution().strip();
         workflowRepository.resolve(id, resolution);
-        workflowRepository.addEvent(id, "RESOLVED", request.actor(), resolution);
+        workflowRepository.addEvent(id, "RESOLVED", access.username(), resolution);
 
         return investigationService.find(id);
     }
@@ -71,7 +77,7 @@ public class WorkflowService {
         Investigation investigation = lockAndFind(id);
         requireUnresolved(investigation);
 
-        workflowRepository.addEvent(id, "COMMENTED", request.actor(), request.text().strip());
+        workflowRepository.addEvent(id, "COMMENTED", access.username(), request.text().strip());
     }
 
     public List<InvestigationEvent> history(UUID id, long afterId, int size) {
@@ -81,7 +87,8 @@ public class WorkflowService {
     }
 
     private Investigation lockAndFind(UUID id) {
-        // The lock must be acquired before reading status, inside a transaction.
+        // The lock must be acquired before checking current ownership and status.
+        // Otherwise a reassignment could race with an old assignee making a change.
         workflowRepository.lockInvestigation(id);
         return investigationService.find(id);
     }
