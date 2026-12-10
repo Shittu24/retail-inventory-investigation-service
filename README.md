@@ -10,7 +10,7 @@ A Java service for recording inventory discrepancies so associates can investiga
 - Input validation, structured error responses and health probes.
 - Maven Wrapper and GitHub Actions compilation, integration tests and JAR packaging.
 
-Assignments, comments, resolution, authentication, application container packaging and cloud deployment are not implemented. CI is implemented; continuous deployment is planned.
+Assignment, comments, resolution and transactional workflow history are implemented. Authentication, application container packaging and cloud deployment are not implemented. CI is implemented; continuous deployment is planned.
 
 ## Run locally
 
@@ -58,7 +58,7 @@ Identifiers accept letters, numbers, underscores and hyphens. Source system, sto
 
 The unique key is (sourceSystem, sourceRunId, reconciliationId). Repeating it returns 409; it does not silently overwrite evidence or return an earlier successful response. Reusing a reconciliation ID in a different run is allowed. This is duplicate protection, not a complete idempotency-key protocol.
 
-GET filters are optional exact matches. Results sort by creation time and UUID descending. Page starts at zero (maximum 100,000); size defaults to 20 and ranges from 1 to 100. Responses contain items, page, size and hasNext, with no total count. Offset pagination can shift during concurrent inserts; cursor pagination would be a future improvement. IN_PROGRESS and RESOLVED are recognized filter values but no transitions exist yet.
+GET filters are optional exact matches. Results sort by creation time and UUID descending. Page starts at zero (maximum 100,000); size defaults to 20 and ranges from 1 to 100. Responses contain items, page, size and hasNext, with no total count. Offset pagination can shift during concurrent inserts; cursor pagination would be a future improvement. IN_PROGRESS and RESOLVED filter investigations that have entered those workflow states.
 
 | Outcome | HTTP status |
 | --- | --- |
@@ -93,7 +93,7 @@ With Docker running:
 
 On macOS/Linux use `./mvnw`. Tests start their own disposable PostgreSQL container; they do not use the Compose database. Docker is required; tests are not silently skipped when it is unavailable.
 
-Local verification on December 10, 2026: **33 tests passed, zero failures/errors/skips**. Coverage includes HTTP health endpoints, migration application, create/read persistence checked through a separate database connection, invalid payloads, duplicate and concurrent submissions, overages, search pagination and direct database constraint enforcement. These checks do not establish production load capacity, authentication security or database-outage recovery behavior.
+Local verification on December 10, 2026: **38 tests passed, zero failures/errors/skips**. Coverage includes HTTP health endpoints, migration application, create/read persistence checked through a separate database connection, invalid payloads, duplicate and concurrent submissions, overages, search pagination and direct database constraint enforcement. Workflow checks cover the full lifecycle, immutable evidence, history pagination, rejected transitions, reassignment, concurrent starts, and rollback when history insertion fails. These checks do not establish production load capacity, authentication security or database-outage recovery behavior.
 
 After verification, the executable JAR is `target/retail-inventory-investigation-service-0.0.1-SNAPSHOT.jar`. Run it with `java -jar` and the same database environment settings.
 
@@ -105,9 +105,64 @@ The root URL has no webpage. Database readiness is a point-in-time health signal
 
 ## Next increments
 
-1. Assignment, comments, permitted status transitions and transactional audit history.
+1. Verified user identities and role-based workflow permissions.
 2. Authentication, authorization and concurrent-update handling.
 3. Application container, cloud staging, secret management and deployment checks.
 4. Failure demonstrations, release and rollback evidence.
 
 Do not expose this unauthenticated increment publicly. Do not commit passwords, local environment files, generated builds or customer data. Work in focused branches and pull requests; dependency updates require review and passing tests.
+
+## Investigation workflow
+
+Think of an investigation as a work ticket. Finding a difference creates the ticket; assigning it gives someone responsibility; starting and resolving it record what happened next.
+
+| Request under /investigations/{id} | Required JSON fields | Result |
+| --- | --- | --- |
+| POST /assignment | actor, assignee | 200, updated investigation |
+| POST /comments | actor, text | 204, comment saved in history |
+| POST /start | actor | 200, status IN_PROGRESS |
+| POST /resolution | actor, resolution | 200, status RESOLVED |
+| GET /history?afterId=0&size=20 | None | 200, chronological event array |
+
+For example, after creating an investigation, send these JSON bodies in order:
+
+```json
+{"actor":"manager-1","assignee":"associate-1"}
+```
+
+```json
+{"actor":"associate-1","text":"Checking the back room before recounting."}
+```
+
+```json
+{"actor":"associate-1"}
+```
+
+```json
+{"actor":"associate-1","resolution":"Recount confirmed three missing units; cause remains unknown."}
+```
+
+The allowed path is OPEN ? IN_PROGRESS ? RESOLVED. Assignment does not automatically start work. An assignee is required before starting; a nonblank resolution of at most 2,000 characters is required to resolve. Actor and assignee follow the same identifier format as store IDs. Reassignment is allowed before resolution; assigning the same person again returns 409. Closed investigations reject further comments, assignment and transitions. Reopening is not implemented.
+
+A resolution records a finding; it does not change inventory balances or prove theft. Original count evidence stays unchanged. These actor names are caller-supplied labels, not authenticated identities, and assignees are not checked against a user directory. The service currently does not enforce that the actor is the assigned person.
+
+History stores assignment changes (including the previous assignee), comments, starts and resolutions. Creation evidence remains on the investigation itself; there is no separate CREATED event and no fabricated history for older records. History is append-only through this API, but a database administrator can still modify it: this is not tamper-proof storage. No update/delete event endpoint exists. A foreign key prevents deleting a parent while history exists.
+
+History defaults to 20 events and allows at most 100. Request the next batch with afterId equal to the last returned event ID; an empty array means no further events at that moment. IDs need not be consecutive. They determine event ordering; transaction timestamps may coincide. This cursor is scoped by investigation ID.
+
+## Reading the Java as a Spring beginner
+
+Follow a request in this order:
+
+1. **WorkflowRequests:** records describe the input. Validation annotations reject missing or malformed fields before the controller runs.
+2. **WorkflowController:** route annotations connect HTTP URLs to Java methods. The controller delegates decisions to the service.
+3. **WorkflowService:** checks the current status and applies business rules. Constructor injection lets Spring supply its dependencies.
+4. **WorkflowRepository:** executes explicit SQL with bound parameters. User input becomes a value, not SQL code.
+5. **ApiExceptionHandler:** converts expected failures into HTTP responses, such as 409 for an invalid transition.
+6. **V2 migration:** adds workflow fields and the event table without rewriting the original V1 migration.
+
+Each mutation uses @Transactional. Updating the investigation and inserting its history either both commit or both roll back. SELECT FOR UPDATE locks just that investigation's row until the transaction ends. A second request waits, then checks the latest status. In a concurrent start, one succeeds and the other receives 409.
+
+Row locking is a straightforward choice for this small workflow, but busy tickets can make callers wait. It also does not detect a person submitting an old screen: sequential reassignments remain allowed and the later one wins. Version-based optimistic concurrency would address stale-client edits in a future increment. Automatic retries and request idempotency are not implemented; repeated comments can create duplicate events.
+
+The tests use actual PostgreSQL to check the lifecycle and concurrency behavior. A deliberate test-only constraint rejects a history insert; the test verifies that the assignment is rolled back too. This demonstrates why a transaction matters, beyond merely seeing a successful response.

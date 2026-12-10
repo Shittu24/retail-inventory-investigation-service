@@ -7,14 +7,20 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class InvestigationService {
+
     private final InvestigationRepository repository;
-    public InvestigationService(InvestigationRepository repository) { this.repository = repository; }
+
+    // Spring supplies the repository through this constructor (dependency injection).
+    public InvestigationService(InvestigationRepository repository) {
+        this.repository = repository;
+    }
 
     @Transactional
     public Investigation create(CreateInvestigationRequest request) {
         if (request.expectedQuantity().equals(request.countedQuantity())) {
             throw new NoDiscrepancyException();
         }
+
         return repository.insert(request);
     }
 
@@ -23,12 +29,21 @@ public class InvestigationService {
     }
 
     public SearchResult search(String storeId, String sku, Investigation.Status status, int page, int size) {
-        var rows = repository.search(storeId, sku, status, page, size);
+        // The repository fetches one extra row to tell us whether another page exists.
+        List<Investigation> rows = repository.search(storeId, sku, status, page, size);
         boolean hasNext = rows.size() > size;
-        return new SearchResult(List.copyOf(rows.subList(0, Math.min(size, rows.size()))), page, size, hasNext);
+        int numberOfItems = Math.min(size, rows.size());
+        List<Investigation> items = List.copyOf(rows.subList(0, numberOfItems));
+
+        return new SearchResult(items, page, size, hasNext);
     }
 
-    public record SearchResult(List<Investigation> items, int page, int size, boolean hasNext) { }
-    public static class NotFoundException extends RuntimeException { }
-    public static class NoDiscrepancyException extends RuntimeException { }
+    public record SearchResult(List<Investigation> items, int page, int size, boolean hasNext) {
+    }
+
+    public static class NotFoundException extends RuntimeException {
+    }
+
+    public static class NoDiscrepancyException extends RuntimeException {
+    }
 }
