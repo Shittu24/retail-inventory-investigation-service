@@ -1,0 +1,9 @@
+# An allowlist keeps credentials, Git history and local outputs out of the build.
+**
+!Dockerfile
+!.mvn/
+!.mvn/**
+!mvnw
+!pom.xml
+!src/
+!src/**
