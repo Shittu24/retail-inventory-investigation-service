@@ -1,0 +1,53 @@
+package com.ibrahimshittu.inventory.investigation;
+
+import jakarta.validation.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+@RestControllerAdvice
+public class ApiExceptionHandler {
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    @ExceptionHandler(InvestigationService.NotFoundException.class)
+    ProblemDetail notFound() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Investigation not found.");
+    }
+
+    @ExceptionHandler(InvestigationService.NoDiscrepancyException.class)
+    ProblemDetail noDiscrepancy() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                "Expected and counted quantities must differ.");
+    }
+
+    @ExceptionHandler(DuplicateKeyException.class)
+    ProblemDetail duplicate() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "An investigation already exists for this source system, run and reconciliation.");
+    }
+
+    @ExceptionHandler({MethodArgumentNotValidException.class, HandlerMethodValidationException.class,
+            ConstraintViolationException.class, HttpMessageNotReadableException.class,
+            MethodArgumentTypeMismatchException.class})
+    ProblemDetail invalidInput() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                "Invalid request. Check required fields, identifiers, quantities, enum values and pagination bounds.");
+    }
+
+    @ExceptionHandler(DataAccessException.class)
+    ProblemDetail databaseFailure(DataAccessException exception) {
+        // Do not log request bodies or driver messages that may contain submitted values.
+        log.error("Database operation failed: {}", exception.getClass().getSimpleName());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+                "The investigation store is temporarily unavailable.");
+    }
+}
