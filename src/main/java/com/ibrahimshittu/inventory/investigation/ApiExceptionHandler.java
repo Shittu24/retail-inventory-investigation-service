@@ -34,6 +34,18 @@ public class ApiExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
     }
 
+    @ExceptionHandler(com.ibrahimshittu.inventory.security.InvestigationAccess.InvalidAssigneeException.class)
+    ProblemDetail invalidAssignee() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                "Assignee must be an enabled associate account.");
+    }
+
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    ProblemDetail forbidden() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN,
+                "You do not have permission to perform this action.");
+    }
+
     @ExceptionHandler(DuplicateKeyException.class)
     ProblemDetail duplicate() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,

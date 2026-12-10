@@ -39,12 +39,42 @@ class InvestigationApiTests extends PostgresTestSupport {
     }
 
     private HttpResponse<String> call(String method, String path, String body) throws Exception {
-        try (var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
+        return callAs("manager-1", "test-only-password", method, path, body, true);
+    }
+
+    private HttpResponse<String> callAs(String username, String password, String method,
+                                         String path, String body, boolean includeCsrf) throws Exception {
+        var cookies = new java.net.CookieManager(null, java.net.CookiePolicy.ACCEPT_ALL);
+
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies)
+                .connectTimeout(Duration.ofSeconds(5)).build()) {
+            String authorization = "Basic " + java.util.Base64.getEncoder().encodeToString(
+                    (username + ":" + password).getBytes(java.nio.charset.StandardCharsets.UTF_8));
             var builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                    .timeout(Duration.ofSeconds(10));
-            if (body == null) builder.GET();
-            else builder.header("Content-Type", "application/json")
-                    .method(method, HttpRequest.BodyPublishers.ofString(body));
+                    .timeout(Duration.ofSeconds(20));
+
+            if (username != null) {
+                builder.header("Authorization", authorization);
+            }
+
+            if (body != null && includeCsrf) {
+                var tokenRequest = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/csrf"))
+                        .header("Authorization", authorization).GET().build();
+                var tokenResponse = client.send(tokenRequest, HttpResponse.BodyHandlers.ofString());
+
+                if (tokenResponse.statusCode() == 200) {
+                    var token = tree(tokenResponse);
+                    builder.header(token.path("headerName").asText(), token.path("token").asText());
+                }
+            }
+
+            if (body == null) {
+                builder.GET();
+            } else {
+                builder.header("Content-Type", "application/json")
+                        .method(method, HttpRequest.BodyPublishers.ofString(body));
+            }
+
             return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
         }
     }
@@ -157,15 +187,15 @@ class InvestigationApiTests extends PostgresTestSupport {
     void completesWorkflowAndPreservesEvidenceAndHistory() throws Exception {
         String path = "/investigations/" + tree(post(request("WORKFLOW"))).path("id").asText();
 
-        assertEquals(409, call("POST", path + "/start", "{\"actor\":\"manager\"}").statusCode());
+        assertEquals(409, call("POST", path + "/start", "{}").statusCode());
         assertEquals(200, call("POST", path + "/assignment",
-                "{\"actor\":\"manager\",\"assignee\":\"associate-1\"}").statusCode());
+                "{\"assignee\":\"associate-1\"}").statusCode());
         assertEquals(204, call("POST", path + "/comments",
-                "{\"actor\":\"associate-1\",\"text\":\"Checking the back room.\"}").statusCode());
-        assertEquals(200, call("POST", path + "/start", "{\"actor\":\"associate-1\"}").statusCode());
+                "{\"text\":\"Checking the back room.\"}").statusCode());
+        assertEquals(200, call("POST", path + "/start", "{}").statusCode());
 
         var resolved = call("POST", path + "/resolution",
-                "{\"actor\":\"associate-1\",\"resolution\":\"  Confirmed discrepancy after recount.  \"}");
+                "{\"resolution\":\"  Confirmed discrepancy after recount.  \"}");
         assertEquals(200, resolved.statusCode());
         assertEquals("RESOLVED", tree(resolved).path("status").asText());
         assertEquals("Confirmed discrepancy after recount.", tree(resolved).path("resolution").asText());
@@ -184,11 +214,11 @@ class InvestigationApiTests extends PostgresTestSupport {
         assertEquals("RESOLVED", remaining.get(1).path("eventType").asText());
 
         assertEquals(409, call("POST", path + "/comments",
-                "{\"actor\":\"manager\",\"text\":\"Too late\"}").statusCode());
+                "{\"text\":\"Too late\"}").statusCode());
         assertEquals(409, call("POST", path + "/assignment",
-                "{\"actor\":\"manager\",\"assignee\":\"associate-2\"}").statusCode());
+                "{\"assignee\":\"associate-2\"}").statusCode());
         assertEquals(409, call("POST", path + "/resolution",
-                "{\"actor\":\"manager\",\"resolution\":\"Repeated\"}").statusCode());
+                "{\"resolution\":\"Repeated\"}").statusCode());
         assertEquals(4, tree(call("GET", path + "/history", null)).size());
     }
 
@@ -197,18 +227,18 @@ class InvestigationApiTests extends PostgresTestSupport {
         String path = "/investigations/" + tree(post(request("INVALID-WORKFLOW"))).path("id").asText();
 
         assertEquals(409, call("POST", path + "/resolution",
-                "{\"actor\":\"manager\",\"resolution\":\"Cannot skip work\"}").statusCode());
+                "{\"resolution\":\"Cannot skip work\"}").statusCode());
         assertEquals(400, call("POST", path + "/assignment",
-                "{\"actor\":\"manager\",\"assignee\":\"\"}").statusCode());
+                "{\"assignee\":\"\"}").statusCode());
         assertEquals(400, call("POST", path + "/comments",
-                "{\"actor\":\"manager\",\"text\":\"   \"}").statusCode());
+                "{\"text\":\"   \"}").statusCode());
         assertEquals(400, call("POST", path + "/resolution",
-                "{\"actor\":\"manager\",\"resolution\":\"\"}").statusCode());
-        assertEquals(400, call("POST", path + "/start", "{}").statusCode());
+                "{\"resolution\":\"\"}").statusCode());
+        assertEquals(400, call("POST", path + "/start", "{\"unknown\":true}").statusCode());
         assertEquals(400, call("GET", path + "/history?size=101", null).statusCode());
         assertEquals(400, call("GET", path + "/history?afterId=-1", null).statusCode());
         assertEquals(404, call("POST", "/investigations/" + UUID.randomUUID() + "/start",
-                "{\"actor\":\"manager\"}").statusCode());
+                "{}").statusCode());
         assertEquals(404, call("GET", "/investigations/" + UUID.randomUUID() + "/history", null).statusCode());
         assertEquals(0, tree(call("GET", path + "/history", null)).size());
     }
@@ -217,26 +247,26 @@ class InvestigationApiTests extends PostgresTestSupport {
     void reassignsWithPreviousOwnerInHistory() throws Exception {
         String path = "/investigations/" + tree(post(request("REASSIGN"))).path("id").asText();
 
-        String first = "{\"actor\":\"manager\",\"assignee\":\"person-1\"}";
+        String first = "{\"assignee\":\"associate-1\"}";
         assertEquals(200, call("POST", path + "/assignment", first).statusCode());
         assertEquals(409, call("POST", path + "/assignment", first).statusCode());
         assertEquals(200, call("POST", path + "/assignment",
-                "{\"actor\":\"manager\",\"assignee\":\"person-2\"}").statusCode());
+                "{\"assignee\":\"associate-2\"}").statusCode());
         var history = tree(call("GET", path + "/history", null));
         assertEquals(2, history.size());
-        assertTrue(history.get(1).path("details").asText().contains("person-1 to person-2"));
+        assertTrue(history.get(1).path("details").asText().contains("associate-1 to associate-2"));
     }
 
     @Test
     void concurrentStartsOnlyProduceOneTransition() throws Exception {
         String path = "/investigations/" + tree(post(request("RACE-START"))).path("id").asText();
-        call("POST", path + "/assignment", "{\"actor\":\"manager\",\"assignee\":\"person-1\"}");
+        call("POST", path + "/assignment", "{\"assignee\":\"associate-1\"}");
         CountDownLatch ready = new CountDownLatch(1);
 
         try (var executor = Executors.newFixedThreadPool(2)) {
             Callable<Integer> start = () -> {
                 ready.await();
-                return call("POST", path + "/start", "{\"actor\":\"person-1\"}").statusCode();
+                return call("POST", path + "/start", "{}").statusCode();
             };
             var first = executor.submit(start);
             var second = executor.submit(start);
@@ -252,15 +282,132 @@ class InvestigationApiTests extends PostgresTestSupport {
     void rollsBackAssignmentIfHistoryCannotBeSaved() throws Exception {
         String path = "/investigations/" + tree(post(request("ROLLBACK"))).path("id").asText();
         // This temporary constraint injects a history-write failure in the test database.
-        jdbc.sql("ALTER TABLE investigation_events ADD CONSTRAINT test_reject_events CHECK (actor <> 'reject-test')").update();
+        jdbc.sql("ALTER TABLE investigation_events ADD CONSTRAINT test_reject_events CHECK (event_type <> 'ASSIGNED')").update();
 
         try {
             assertEquals(503, call("POST", path + "/assignment",
-                    "{\"actor\":\"reject-test\",\"assignee\":\"person-1\"}").statusCode());
+                    "{\"assignee\":\"associate-1\"}").statusCode());
             assertTrue(tree(call("GET", path, null)).path("assignee").isNull());
             assertEquals(0, tree(call("GET", path + "/history", null)).size());
         } finally {
             jdbc.sql("ALTER TABLE investigation_events DROP CONSTRAINT test_reject_events").update();
         }
+    }
+
+    @Test
+    void requiresCredentialsAndRejectsIncorrectPasswords() throws Exception {
+        assertEquals(401, callAs(null, "", "GET", "/investigations", null, false).statusCode());
+        assertEquals(401, callAs("manager-1", "wrong-password", "GET", "/investigations", null, false).statusCode());
+        assertEquals(401, callAs("unknown-user", "test-only-password", "GET", "/investigations", null, false).statusCode());
+        assertEquals(200, callAs("associate-1", "test-only-password", "GET", "/investigations", null, false).statusCode());
+    }
+
+    @Test
+    void associatesCannotCreateOrAssignAndCannotReadOtherWork() throws Exception {
+        String path = "/investigations/" + tree(post(request("PERMISSIONS"))).path("id").asText();
+        assertEquals(403, callAs("associate-1", "test-only-password", "POST", "/investigations",
+                request("DENIED-CREATE").toString(), true).statusCode());
+        assertEquals(403, callAs("associate-1", "test-only-password", "POST", path + "/assignment",
+                "{\"assignee\":\"associate-1\"}", true).statusCode());
+
+        assertEquals(200, call("POST", path + "/assignment", "{\"assignee\":\"associate-2\"}").statusCode());
+        assertEquals(403, callAs("associate-1", "test-only-password", "GET", path, null, false).statusCode());
+        assertEquals(403, callAs("associate-1", "test-only-password", "GET", path + "/history", null, false).statusCode());
+        assertEquals(403, callAs("associate-1", "test-only-password", "POST", path + "/comments",
+                "{\"text\":\"Not mine\"}", true).statusCode());
+        assertEquals(403, callAs("associate-1", "test-only-password", "POST", path + "/start", "{}", true).statusCode());
+        assertEquals(403, callAs("associate-1", "test-only-password", "POST", path + "/resolution",
+                "{\"resolution\":\"Not mine\"}", true).statusCode());
+        assertEquals(1, tree(call("GET", path + "/history", null)).size());
+        assertEquals("OPEN", tree(call("GET", path, null)).path("status").asText());
+    }
+
+    @Test
+    void assignedAssociateCanCompleteWorkWithVerifiedHistoryIdentity() throws Exception {
+        String path = "/investigations/" + tree(post(request("ASSOCIATE-LIFECYCLE"))).path("id").asText();
+        call("POST", path + "/assignment", "{\"assignee\":\"associate-1\"}");
+
+        assertEquals(200, callAs("associate-1", "test-only-password", "GET", path, null, false).statusCode());
+        assertEquals(204, callAs("associate-1", "test-only-password", "POST", path + "/comments",
+                "{\"text\":\"Recounting\"}", true).statusCode());
+        assertEquals(200, callAs("associate-1", "test-only-password", "POST", path + "/start", "{}", true).statusCode());
+        assertEquals(200, callAs("associate-1", "test-only-password", "POST", path + "/resolution",
+                "{\"resolution\":\"Recount confirmed shortage\"}", true).statusCode());
+
+        var history = tree(callAs("associate-1", "test-only-password", "GET", path + "/history", null, false));
+        assertEquals("manager-1", history.get(0).path("actor").asText());
+        assertEquals("associate-1", history.get(1).path("actor").asText());
+        assertEquals("associate-1", history.get(2).path("actor").asText());
+        assertEquals("associate-1", history.get(3).path("actor").asText());
+    }
+
+    @Test
+    void searchesOnlyAssignedWorkAndRevokesAccessAfterReassignment() throws Exception {
+        String mine = "/investigations/" + tree(post(request("MINE"))).path("id").asText();
+        String other = "/investigations/" + tree(post(request("OTHER"))).path("id").asText();
+        post(request("UNASSIGNED"));
+        call("POST", mine + "/assignment", "{\"assignee\":\"associate-1\"}");
+        call("POST", other + "/assignment", "{\"assignee\":\"associate-2\"}");
+
+        var result = tree(callAs("associate-1", "test-only-password", "GET",
+                "/investigations?storeId=ST-0001&status=OPEN&size=1", null, false));
+        assertEquals(1, result.path("items").size());
+        assertEquals("associate-1", result.path("items").get(0).path("assignee").asText());
+        assertFalse(result.path("hasNext").asBoolean());
+        assertEquals(3, tree(call("GET", "/investigations", null)).path("items").size());
+
+        call("POST", mine + "/assignment", "{\"assignee\":\"associate-2\"}");
+        assertEquals(403, callAs("associate-1", "test-only-password", "POST", mine + "/start", "{}", true).statusCode());
+        assertEquals(403, callAs("associate-1", "test-only-password", "GET", mine, null, false).statusCode());
+        assertEquals(0, tree(callAs("associate-1", "test-only-password", "GET",
+                "/investigations", null, false)).path("items").size());
+        assertEquals(200, callAs("associate-2", "test-only-password", "POST", mine + "/start", "{}", true).statusCode());
+    }
+
+    @Test
+    void rejectsSpoofedActorsAndUnknownAssignees() throws Exception {
+        String path = "/investigations/" + tree(post(request("SPOOF"))).path("id").asText();
+        assertEquals(400, call("POST", path + "/assignment", "{\"assignee\":\"unknown-user\"}").statusCode());
+        assertEquals(400, call("POST", path + "/assignment", "{\"assignee\":\"manager-1\"}").statusCode());
+        assertEquals(400, call("POST", path + "/assignment",
+                "{\"actor\":\"someone-else\",\"assignee\":\"associate-1\"}").statusCode());
+        assertEquals(400, call("POST", path + "/comments",
+                "{\"actor\":\"someone-else\",\"text\":\"Spoofed\"}").statusCode());
+        assertEquals(0, tree(call("GET", path + "/history", null)).size());
+    }
+
+    @Test
+    void writeRequiresCsrfTokenEvenWithValidCredentials() throws Exception {
+        var response = callAs("manager-1", "test-only-password", "POST", "/investigations",
+                request("NO-CSRF").toString(), false);
+        assertEquals(403, response.statusCode());
+        assertEquals(0, tree(call("GET", "/investigations", null)).path("items").size());
+    }
+
+    @Test
+    void csrfSessionDoesNotReplaceCredentialsAndInvalidTokenIsRejected() throws Exception {
+        var cookies = new java.net.CookieManager(null, java.net.CookiePolicy.ACCEPT_ALL);
+        String authorization = "Basic " + java.util.Base64.getEncoder().encodeToString(
+                "manager-1:test-only-password".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            var tokenRequest = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/csrf"))
+                    .header("Authorization", authorization).GET().build();
+            assertEquals(200, client.send(tokenRequest, HttpResponse.BodyHandlers.ofString()).statusCode());
+            assertFalse(cookies.getCookieStore().getCookies().isEmpty());
+
+            var withoutCredentials = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/investigations"))
+                    .GET().build();
+            assertEquals(401, client.send(withoutCredentials, HttpResponse.BodyHandlers.ofString()).statusCode());
+
+            var invalidToken = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/investigations"))
+                    .header("Authorization", authorization)
+                    .header("X-CSRF-TOKEN", "invalid-token")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(request("INVALID-CSRF").toString())).build();
+            assertEquals(403, client.send(invalidToken, HttpResponse.BodyHandlers.ofString()).statusCode());
+        }
+
+        assertEquals(0, tree(call("GET", "/investigations", null)).path("items").size());
     }
 }
