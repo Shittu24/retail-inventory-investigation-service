@@ -26,7 +26,7 @@ class InvestigationApiTests extends PostgresTestSupport {
     @Autowired JdbcClient jdbc;
     private final JsonMapper json = JsonMapper.builder().build();
 
-    @BeforeEach void clearInvestigations() { jdbc.sql("DELETE FROM investigations").update(); }
+    @BeforeEach void clearInvestigations() { jdbc.sql("DELETE FROM investigation_events").update(); jdbc.sql("DELETE FROM investigations").update(); }
 
     private ObjectNode request(String reconciliation) {
         var node = json.createObjectNode();
@@ -151,5 +151,116 @@ class InvestigationApiTests extends PostgresTestSupport {
         assertThrows(DataIntegrityViolationException.class,()->jdbc.sql("UPDATE investigations SET counted_quantity=expected_quantity WHERE id=:id").param("id",id).update());
         assertThrows(DataIntegrityViolationException.class,()->jdbc.sql("UPDATE investigations SET expected_quantity=-1 WHERE id=:id").param("id",id).update());
         assertEquals(89,jdbc.sql("SELECT counted_quantity FROM investigations WHERE id=:id").param("id",id).query(Integer.class).single());
+    }
+
+    @Test
+    void completesWorkflowAndPreservesEvidenceAndHistory() throws Exception {
+        String path = "/investigations/" + tree(post(request("WORKFLOW"))).path("id").asText();
+
+        assertEquals(409, call("POST", path + "/start", "{\"actor\":\"manager\"}").statusCode());
+        assertEquals(200, call("POST", path + "/assignment",
+                "{\"actor\":\"manager\",\"assignee\":\"associate-1\"}").statusCode());
+        assertEquals(204, call("POST", path + "/comments",
+                "{\"actor\":\"associate-1\",\"text\":\"Checking the back room.\"}").statusCode());
+        assertEquals(200, call("POST", path + "/start", "{\"actor\":\"associate-1\"}").statusCode());
+
+        var resolved = call("POST", path + "/resolution",
+                "{\"actor\":\"associate-1\",\"resolution\":\"  Confirmed discrepancy after recount.  \"}");
+        assertEquals(200, resolved.statusCode());
+        assertEquals("RESOLVED", tree(resolved).path("status").asText());
+        assertEquals("Confirmed discrepancy after recount.", tree(resolved).path("resolution").asText());
+        assertFalse(tree(resolved).path("resolvedAt").asText().isBlank());
+        assertEquals(92, tree(resolved).path("expectedQuantity").asInt());
+        assertEquals(89, tree(resolved).path("countedQuantity").asInt());
+
+        var history = tree(call("GET", path + "/history?size=2", null));
+        assertEquals(2, history.size());
+        assertEquals("ASSIGNED", history.get(0).path("eventType").asText());
+        assertEquals("COMMENTED", history.get(1).path("eventType").asText());
+        long cursor = history.get(1).path("id").asLong();
+        var remaining = tree(call("GET", path + "/history?afterId=" + cursor, null));
+        assertEquals(2, remaining.size());
+        assertEquals("STARTED", remaining.get(0).path("eventType").asText());
+        assertEquals("RESOLVED", remaining.get(1).path("eventType").asText());
+
+        assertEquals(409, call("POST", path + "/comments",
+                "{\"actor\":\"manager\",\"text\":\"Too late\"}").statusCode());
+        assertEquals(409, call("POST", path + "/assignment",
+                "{\"actor\":\"manager\",\"assignee\":\"associate-2\"}").statusCode());
+        assertEquals(409, call("POST", path + "/resolution",
+                "{\"actor\":\"manager\",\"resolution\":\"Repeated\"}").statusCode());
+        assertEquals(4, tree(call("GET", path + "/history", null)).size());
+    }
+
+    @Test
+    void rejectsInvalidWorkflowRequestsWithoutHistory() throws Exception {
+        String path = "/investigations/" + tree(post(request("INVALID-WORKFLOW"))).path("id").asText();
+
+        assertEquals(409, call("POST", path + "/resolution",
+                "{\"actor\":\"manager\",\"resolution\":\"Cannot skip work\"}").statusCode());
+        assertEquals(400, call("POST", path + "/assignment",
+                "{\"actor\":\"manager\",\"assignee\":\"\"}").statusCode());
+        assertEquals(400, call("POST", path + "/comments",
+                "{\"actor\":\"manager\",\"text\":\"   \"}").statusCode());
+        assertEquals(400, call("POST", path + "/resolution",
+                "{\"actor\":\"manager\",\"resolution\":\"\"}").statusCode());
+        assertEquals(400, call("POST", path + "/start", "{}").statusCode());
+        assertEquals(400, call("GET", path + "/history?size=101", null).statusCode());
+        assertEquals(400, call("GET", path + "/history?afterId=-1", null).statusCode());
+        assertEquals(404, call("POST", "/investigations/" + UUID.randomUUID() + "/start",
+                "{\"actor\":\"manager\"}").statusCode());
+        assertEquals(404, call("GET", "/investigations/" + UUID.randomUUID() + "/history", null).statusCode());
+        assertEquals(0, tree(call("GET", path + "/history", null)).size());
+    }
+
+    @Test
+    void reassignsWithPreviousOwnerInHistory() throws Exception {
+        String path = "/investigations/" + tree(post(request("REASSIGN"))).path("id").asText();
+
+        String first = "{\"actor\":\"manager\",\"assignee\":\"person-1\"}";
+        assertEquals(200, call("POST", path + "/assignment", first).statusCode());
+        assertEquals(409, call("POST", path + "/assignment", first).statusCode());
+        assertEquals(200, call("POST", path + "/assignment",
+                "{\"actor\":\"manager\",\"assignee\":\"person-2\"}").statusCode());
+        var history = tree(call("GET", path + "/history", null));
+        assertEquals(2, history.size());
+        assertTrue(history.get(1).path("details").asText().contains("person-1 to person-2"));
+    }
+
+    @Test
+    void concurrentStartsOnlyProduceOneTransition() throws Exception {
+        String path = "/investigations/" + tree(post(request("RACE-START"))).path("id").asText();
+        call("POST", path + "/assignment", "{\"actor\":\"manager\",\"assignee\":\"person-1\"}");
+        CountDownLatch ready = new CountDownLatch(1);
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Callable<Integer> start = () -> {
+                ready.await();
+                return call("POST", path + "/start", "{\"actor\":\"person-1\"}").statusCode();
+            };
+            var first = executor.submit(start);
+            var second = executor.submit(start);
+            ready.countDown();
+
+            assertEquals(java.util.Set.of(200, 409), java.util.Set.of(first.get(), second.get()));
+        }
+
+        assertEquals(2, tree(call("GET", path + "/history", null)).size());
+    }
+
+    @Test
+    void rollsBackAssignmentIfHistoryCannotBeSaved() throws Exception {
+        String path = "/investigations/" + tree(post(request("ROLLBACK"))).path("id").asText();
+        // This temporary constraint injects a history-write failure in the test database.
+        jdbc.sql("ALTER TABLE investigation_events ADD CONSTRAINT test_reject_events CHECK (actor <> 'reject-test')").update();
+
+        try {
+            assertEquals(503, call("POST", path + "/assignment",
+                    "{\"actor\":\"reject-test\",\"assignee\":\"person-1\"}").statusCode());
+            assertTrue(tree(call("GET", path, null)).path("assignee").isNull());
+            assertEquals(0, tree(call("GET", path + "/history", null)).size());
+        } finally {
+            jdbc.sql("ALTER TABLE investigation_events DROP CONSTRAINT test_reject_events").update();
+        }
     }
 }

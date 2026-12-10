@@ -29,6 +29,11 @@ public class ApiExceptionHandler {
                 "Expected and counted quantities must differ.");
     }
 
+    @ExceptionHandler(WorkflowService.WorkflowConflictException.class)
+    ProblemDetail workflowConflict(WorkflowService.WorkflowConflictException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
     @ExceptionHandler(DuplicateKeyException.class)
     ProblemDetail duplicate() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,

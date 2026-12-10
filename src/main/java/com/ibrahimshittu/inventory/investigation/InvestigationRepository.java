@@ -58,6 +58,9 @@ public class InvestigationRepository {
                 rs.getObject("observed_at", OffsetDateTime.class).toInstant(), rs.getString("description"),
                 Investigation.Priority.valueOf(rs.getString("priority")),
                 Investigation.Status.valueOf(rs.getString("status")),
-                rs.getObject("created_at", OffsetDateTime.class).toInstant());
+                rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                rs.getString("assignee"), rs.getString("resolution"),
+                rs.getObject("resolved_at", OffsetDateTime.class) == null ? null :
+                        rs.getObject("resolved_at", OffsetDateTime.class).toInstant());
     }
 }

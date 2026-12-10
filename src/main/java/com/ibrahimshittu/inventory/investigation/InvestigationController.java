@@ -12,8 +12,12 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/investigations")
 public class InvestigationController {
+    // The controller handles HTTP; the service owns business decisions.
     private final InvestigationService service;
-    public InvestigationController(InvestigationService service) { this.service = service; }
+
+    public InvestigationController(InvestigationService service) {
+        this.service = service;
+    }
 
     @PostMapping
     public ResponseEntity<Investigation> create(@Valid @RequestBody CreateInvestigationRequest request) {
@@ -22,7 +26,9 @@ public class InvestigationController {
     }
 
     @GetMapping("/{id}")
-    public Investigation find(@PathVariable UUID id) { return service.find(id); }
+    public Investigation find(@PathVariable UUID id) {
+        return service.find(id);
+    }
 
     @GetMapping
     public InvestigationService.SearchResult search(
