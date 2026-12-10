@@ -1,71 +1,113 @@
 # Retail Inventory Investigation Service
 
-Java service foundation for a portfolio application that will track inventory discrepancy investigations from assignment to resolution. Independent project; not an official Walmart application.
+A Java service for recording inventory discrepancies so associates can investigate them. Independent portfolio project; not an official Walmart application. The retail analytics platform identifies discrepancies; this separate service preserves evidence for a human workflow.
 
-## Implemented in the initial increment
+## Implemented
 
-- Java 21 and Spring Boot 4.2.0 application with embedded HTTP server.
-- Maven Wrapper: no separate Maven installation required.
-- Health, liveness and readiness endpoints; internal health details are hidden.
-- Graceful shutdown and configurable HTTP port.
-- HTTP tests for health probes and non-exposure of diagnostic endpoints.
-- GitHub Actions compilation, tests and executable JAR packaging on pushes to main and pull requests.
-- Dependency-update configuration for Maven and GitHub Actions.
+- Java 21 / Spring Boot 4.2.0 HTTP API, PostgreSQL persistence and Flyway versioned migrations.
+- Create, retrieve and filter investigations with bounded pagination.
+- Database-enforced protection against duplicate source reconciliations, including concurrent submissions.
+- Input validation, structured error responses and health probes.
+- Maven Wrapper and GitHub Actions compilation, integration tests and JAR packaging.
 
-There is no investigation API, database, authentication, Docker image or cloud deployment yet. CI is implemented; continuous deployment is planned. Readiness currently reflects application availability, not database or business-workflow readiness.
+Assignments, comments, resolution, authentication, application container packaging and cloud deployment are not implemented. CI is implemented; continuous deployment is planned.
 
 ## Run locally
 
-Install JDK 21 and ensure `java -version` reports it. Set `JAVA_HOME` if the wrapper cannot find Java. The first build needs internet access to download Maven and dependencies.
+Install JDK 21 and Docker Desktop, and start Docker. First execution downloads dependencies and the PostgreSQL image. No separate Maven installation is needed.
 
-Windows PowerShell:
+PowerShell:
 
 ```powershell
-.\mvnw.cmd --batch-mode --no-transfer-progress verify
+# Choose a local development password; do not commit it.
+$env:DB_PASSWORD = 'replace-with-your-local-password'
+docker compose up -d --wait
 .\mvnw.cmd spring-boot:run
 ```
 
-macOS/Linux:
+The database listens on localhost:5433 and persists in a Docker volume. The application defaults to localhost:8080. It intentionally binds to loopback because authentication is not yet implemented. PORT and SERVER_ADDRESS override the HTTP configuration. DB_URL, DB_USER and DB_PASSWORD configure PostgreSQL; the defaults for URL and user match compose.yaml. DB_PASSWORD is required for local application startup.
 
-```sh
-./mvnw --batch-mode --no-transfer-progress verify
-./mvnw spring-boot:run
-```
+Use Ctrl+C to stop Java and `docker compose stop` to stop PostgreSQL while retaining data. Migrations run on startup; unavailable PostgreSQL prevents successful startup. Flyway clean is disabled. Existing migrations should remain unchanged after release; schema changes need new versioned files.
 
-Visit `http://localhost:8080/actuator/health`; expect HTTP 200 with `status: UP` (the aggregate response may also list probe groups).
-Liveness and readiness are available at `/actuator/health/liveness` and `/actuator/health/readiness`.
-The root URL has no page; a 404 there is expected.
-
-Run the packaged application after verification:
+## Create and query an investigation
 
 ```powershell
-java -jar target/retail-inventory-investigation-service-0.0.1-SNAPSHOT.jar
+$body = @{
+    sourceSystem = 'retail-simulator'
+    sourceRunId = 'phase1-pilot'
+    reconciliationId = 'count-001'
+    storeId = 'ST-0001'
+    sku = 'SKU-00001'
+    expectedQuantity = 92
+    countedQuantity = 89
+    observedAt = '2026-01-21T10:00:00Z'
+    description = 'Three units missing after count.'
+    priority = 'HIGH'
+} | ConvertTo-Json
+
+$created = Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/investigations' -ContentType 'application/json' -Body $body
+Invoke-RestMethod "http://localhost:8080/investigations/$($created.id)"
+Invoke-RestMethod 'http://localhost:8080/investigations?storeId=ST-0001&sku=SKU-00001&status=OPEN&page=0&size=20'
 ```
 
-Set `PORT` to change the default 8080. Use Ctrl+C to stop the process. No cloud secrets or database configuration are needed for this foundation.
+POST returns 201 with a Location header, generated UUID, OPEN status and database creation timestamp. Variance is counted minus expected: 89 - 92 = -3. Positive variance represents an overage. Equal counts are rejected because there is no discrepancy.
 
-## Design direction
+The source must supply the expected quantity from before reconciliation. Replacing 92 with the corrected balance of 89 would erase the evidence. This service does not connect to the analytics pipeline yet, verify store/SKU membership, adjust inventory, identify theft or calculate priority. Priority is supplied by the caller (LOW, MEDIUM or HIGH).
 
-The existing retail analytics platform identifies discrepancies. This service will manage the human investigation: who owns it, what they found, and how it was resolved. Inventory discrepancy evidence and technical system incidents are different concepts.
+Identifiers accept letters, numbers, underscores and hyphens. Source system, store and SKU have a 64-character limit; run and reconciliation IDs have a 100-character limit. Quantities are required integers from 0 through 1,000,000,000. Description is required, nonblank and at most 2,000 characters. observedAt requires a timestamp with an offset; future timestamps are permitted for synthetic scenarios. Unknown JSON fields are rejected, including attempts to set status.
 
-Start with a single modular service and PostgreSQL. Planned rules include unique investigations for a source reconciliation, permitted status transitions, role checks, optimistic locking, and transactional audit history. Avoid splitting into microservices without an operational reason.
+The unique key is (sourceSystem, sourceRunId, reconciliationId). Repeating it returns 409; it does not silently overwrite evidence or return an earlier successful response. Reusing a reconciliation ID in a different run is allowed. This is duplicate protection, not a complete idempotency-key protocol.
 
-## Incremental roadmap - not yet implemented
+GET filters are optional exact matches. Results sort by creation time and UUID descending. Page starts at zero (maximum 100,000); size defaults to 20 and ranges from 1 to 100. Responses contain items, page, size and hasNext, with no total count. Offset pagination can shift during concurrent inserts; cursor pagination would be a future improvement. IN_PROGRESS and RESOLVED are recognized filter values but no transitions exist yet.
 
-1. PostgreSQL persistence, Flyway migrations and create/search investigation endpoints.
-2. Assignments, comments, status transitions and immutable audit history.
-3. Authentication, authorization, duplicate-request protection and concurrent-update handling.
-4. Container packaging, one cloud staging environment, secrets and deployment smoke checks.
-5. Release/rollback evidence and failure demonstrations.
+| Outcome | HTTP status |
+| --- | --- |
+| Created | 201 |
+| Retrieved or searched | 200 |
+| Invalid input or equal counts | 400 |
+| Investigation ID not found | 404 |
+| Duplicate source reconciliation | 409 |
+| Database operation failure handled by the API | 503 |
 
-## Repository workflow
+Errors use ProblemDetail responses without SQL or driver exception details. A database failure does not trigger automatic data repair or request replay. After an ambiguous network failure, check the source key through your records before retrying; a retry may receive 409 because the first request committed.
 
-The first foundation commit initializes main. Subsequent features should use focused branches and pull requests. Make commits for working increments with meaningful tests. CI uses read-only repository permissions, pinned action revisions, and Java 21. Dependabot proposes dependency updates; updates still need review and passing tests.
+## Why these choices?
 
-Do not commit credentials, local environment files, generated builds or retail customer data. Business data integration will use a documented, validated contract in a later increment.
+- **Spring Boot:** HTTP routing, validation, configuration and health integration in one application. A single service keeps deployment and debugging manageable.
+- **PostgreSQL:** transactions and constraints protect evidence even when requests race. A check-then-insert in Java alone would not prevent concurrent duplicates.
+- **JdbcClient:** explicit, parameterized SQL for this small data model. JPA is an alternative when richer object relationships justify its mapping complexity.
+- **Flyway:** reproducible schema evolution instead of manual database setup or automatic destructive schema recreation.
+- **Testcontainers:** tests execute the real PostgreSQL dialect and migrations rather than relying on an in-memory database with different behavior.
+- **Docker Compose:** repeatable local database setup. It does not deploy the Java application or provision a cloud environment.
+- **GitHub Actions:** repeatable compilation, tests and packaging on pull requests and main. CI permissions are read-only and actions are pinned to revisions.
 
-## References
+The controller handles HTTP, the service enforces business rules, and the repository handles SQL. Database constraints provide a second boundary for quantities, discrepancy validity and uniqueness. No AI is needed for these deterministic rules.
 
-- Spring Initializr: https://start.spring.io/
-- Spring Boot Actuator: https://docs.spring.io/spring-boot/reference/actuator/endpoints.html
-- Maven Wrapper: https://maven.apache.org/wrapper/
+## Verification and health
+
+With Docker running:
+
+```powershell
+.\mvnw.cmd --batch-mode --no-transfer-progress verify
+```
+
+On macOS/Linux use `./mvnw`. Tests start their own disposable PostgreSQL container; they do not use the Compose database. Docker is required; tests are not silently skipped when it is unavailable.
+
+Local verification on December 10, 2026: **33 tests passed, zero failures/errors/skips**. Coverage includes HTTP health endpoints, migration application, create/read persistence checked through a separate database connection, invalid payloads, duplicate and concurrent submissions, overages, search pagination and direct database constraint enforcement. These checks do not establish production load capacity, authentication security or database-outage recovery behavior.
+
+After verification, the executable JAR is `target/retail-inventory-investigation-service-0.0.1-SNAPSHOT.jar`. Run it with `java -jar` and the same database environment settings.
+
+- `/actuator/health`: aggregate health; internal details hidden.
+- `/actuator/health/liveness`: application liveness, independent of database health.
+- `/actuator/health/readiness`: application readiness plus database health.
+
+The root URL has no webpage. Database readiness is a point-in-time health signal, not a guarantee that a later business operation succeeds.
+
+## Next increments
+
+1. Assignment, comments, permitted status transitions and transactional audit history.
+2. Authentication, authorization and concurrent-update handling.
+3. Application container, cloud staging, secret management and deployment checks.
+4. Failure demonstrations, release and rollback evidence.
+
+Do not expose this unauthenticated increment publicly. Do not commit passwords, local environment files, generated builds or customer data. Work in focused branches and pull requests; dependency updates require review and passing tests.
