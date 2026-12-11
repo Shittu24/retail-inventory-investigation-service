@@ -45,7 +45,9 @@ services:
     volumes:
       - rabbit-data:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      # Running diagnostics as root can create a root-owned Erlang cookie
+      # before the broker starts. Use the same account as the broker.
+      test: ["CMD", "su-exec", "rabbitmq", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 5s
       timeout: 10s
       retries: 20
