@@ -119,6 +119,7 @@ Choose three or four bullets that you can explain comfortably:
 - Implemented a transactional outbox and RabbitMQ worker with publisher confirmations, retries, dead-letter handling and idempotent notification receipts; verified recovery from broker outages and duplicate delivery.
 - Optimized an ownership-filtered PostgreSQL query using a composite index, reducing median execution time from 76.114 ms to 0.114 ms in a controlled 200,000-row local benchmark.
 - Automated build and integration checks with GitHub Actions; verified a temporary Terraform-managed AWS deployment using EC2, ECR and Systems Manager, then destroyed and checked its resources.
+- Built a responsive HTML/CSS/JavaScript workspace for investigation entry, assignment, resolution and notification tracking; verified role-specific workflows and failure states with real-browser acceptance tests.
 
 Do not claim real retail savings, production users, exactly-once messaging, automatic cloud CD, JWT authentication, real email delivery or millions of requests. Replace “I wrote every line” with an honest explanation of how you used development assistance, reviewed the code, tested it and learned the decisions.
 

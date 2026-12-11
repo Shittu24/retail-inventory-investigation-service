@@ -47,6 +47,8 @@ python scripts/browser_smoke.py
 
 It checks real browser actions, account scopes, invalid input, network-failure states, safe note rendering and mobile layout. Screenshots are written to `target/browser-review/`; the test removes its own stack. No external notification is sent.
 
+Frontend verification: 54 Java tests passed, including public interface assets versus authenticated identity. The Chromium scenario passed manager creation/assignment, associate ownership and resolution, history, notification receipts, invalid login/equal counts, filters, interrupted reads, inert HTML-like notes, reload sign-in and a 390-pixel mobile layout. Desktop/mobile screenshots were visually inspected. See `evidence/browser-smoke.json`. This is Chromium coverage, not a claim of testing every browser or a complete accessibility audit.
+
 ### Manual Compose setup
 
 Install Docker Desktop and start it. Docker builds the Java application, so running the container stack requires no host JDK or Maven. First execution downloads the build/runtime images, PostgreSQL and Maven dependencies. To edit/run Java outside Docker, install JDK 21 as well.

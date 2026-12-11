@@ -1,0 +1,14 @@
+{
+  "environment": "local Chromium and disposable Docker stack",
+  "manager_create_assign": true,
+  "associate_scope_and_resolve": true,
+  "history_and_variance": true,
+  "notification_receipt": true,
+  "invalid_login_and_equal_counts": true,
+  "filters_and_network_failure": true,
+  "untrusted_notes_rendered_as_text": true,
+  "credentials_not_in_browser_storage": true,
+  "reload_requires_sign_in": true,
+  "mobile_no_page_overflow": true,
+  "uncaught_browser_errors": 0
+}
