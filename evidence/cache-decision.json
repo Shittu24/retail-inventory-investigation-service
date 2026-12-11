@@ -1,0 +1,10 @@
+{
+  "decision": "Do not add a Redis data cache in this increment",
+  "evidence": ["database-benchmark.json", "http-load.json"],
+  "reason": "The demonstrated ownership search is inexpensive after indexing; no repeated expensive read has been established as the API bottleneck.",
+  "limits": "SQL and HTTP benchmarks have different workloads. Their timings alone do not prove a causal bottleneck or predict cache benefit.",
+  "correctness_risk": "Caching ownership or search responses could retain access after reassignment unless invalidation and authorization are carefully separated.",
+  "revisit_when": "Profiling identifies a repeated expensive query with an explicit staleness tolerance and measured expected benefit.",
+  "future_requirements": ["Always enforce live authorization", "Define TTL and invalidation", "Test stale data and cache outage", "Measure hit rate and latency before claiming improvement"],
+  "session_storage": "PostgreSQL-backed shared CSRF sessions; this is not a business-data cache"
+}

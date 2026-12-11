@@ -328,3 +328,9 @@ The worker uses the same JAR in a separate non-web process. It can stop/restart 
 Run `python scripts/messaging_smoke.py` to exercise broker outage/recovery, worker downtime, duplicate delivery and dead-letter handling. It uses disposable data and sends no external messages. A separate Java test injects an outbox failure and verifies status/history rollback.
 
 Notification verification: 53 Java tests passed, including transactional outbox rollback. The real broker acceptance suite passed all outage, recovery, duplicate and dead-letter scenarios; see evidence/messaging.json.
+
+### Caching decision
+
+Redis data caching is deliberately not added. The measured ownership query is inexpensive after indexing, and the HTTP experiment has not established a repeated expensive database read as the bottleneck. These are different workloads, so comparing their timings does not prove where all API time is spent. Evidence/cache-decision.json records the decision and its limits.
+
+A cache would add staleness, invalidation, memory and outage behavior. Ownership changes must take effect immediately, so cached records must never substitute for live authorization. A future candidate needs a measured repeated-read cost and an explicit stale-data tolerance, followed by tests for invalidation, cache failure and cross-user isolation. Track hit rate and latency before claiming a benefit. Shared CSRF sessions are state storage, not a business-data cache.
