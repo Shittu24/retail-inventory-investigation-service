@@ -1,0 +1,10 @@
+{
+  "project": "retail-demo-976ccde1ae",
+  "region": "us-east-1",
+  "acceptance": null,
+  "terraform_destroyed": true,
+  "parameter_deleted": true,
+  "instance_id": "i-01b382278847091f0",
+  "image_digest": "sha256:344b771c8510dc1310cb6739a4400022befd876a0afbef256624db3783fc386f",
+  "outcome": "Cancelled after image lookup selected an OCI provenance manifest instead of the tagged runnable image. Fixed by selecting imageTag=demo."
+}

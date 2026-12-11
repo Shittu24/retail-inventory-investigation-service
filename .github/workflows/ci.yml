@@ -24,7 +24,15 @@ jobs:
           cache: maven
       - name: Compile, test and package
         run: ./mvnw --batch-mode --no-transfer-progress verify
+      - name: Verify AWS retry boundaries without cloud access
+        run: python3 -m unittest discover -s scripts -p test_aws_demo.py
       - name: Build application image
         run: docker build --tag retail-investigation-service:local .
       - name: Verify container stack
-        run: python3 scripts/container_smoke.py
+        run: python3 scripts/container_smoke.py --observability
+      - name: Verify two-instance routing and shared sessions
+        run: python3 scripts/scale_smoke.py
+      - name: Verify reliable notifications and failure recovery
+        run: python3 scripts/messaging_smoke.py
+      - name: Verify cloud acceptance scenario locally
+        run: python3 scripts/aws_remote_check.py --local

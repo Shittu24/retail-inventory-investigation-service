@@ -1,0 +1,8 @@
+{
+  "broker_outage_resolution_succeeded": true,
+  "outbox_recovered": true,
+  "duplicate_delivery_single_receipt": true,
+  "worker_restart_drained_queue": true,
+  "poison_message_dead_lettered": true,
+  "external_messages_sent": 0
+}

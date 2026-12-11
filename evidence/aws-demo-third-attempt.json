@@ -1,0 +1,12 @@
+{
+  "project": "retail-demo-7201b14e0b",
+  "region": "us-east-1",
+  "started_at": "2026-12-11T16:22:35.656969+00:00",
+  "acceptance": null,
+  "terraform_destroyed": true,
+  "parameter_deleted": true,
+  "instance_id": "i-0028d5ee1d564a66e",
+  "image_digest": "sha256:4c5fe422ffb356fbc2b41593f86030608bf582b173d0682dc3e7f8602f3f0daf",
+  "finished_at": "2026-12-11T16:32:44.503348+00:00",
+  "outcome": "SSM status request timed out; automatic cleanup completed. Added bounded read-only retries and switched from burstable to fixed-performance demo compute."
+}

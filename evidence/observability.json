@@ -1,0 +1,7 @@
+{
+  "structured_request_logs": true,
+  "passwords_absent_from_logs": true,
+  "prometheus_http_and_pool_metrics": true,
+  "associate_metrics_access_denied": true,
+  "zipkin_trace_received": true
+}

@@ -1,0 +1,37 @@
+{
+  "workload": "48 authenticated searches and 12 creates per phase; each create includes CSRF fetch.",
+  "model": "Closed-loop, fixed 60 operations per phase, 1/4/8 concurrent clients in that order.",
+  "limits": "Local Docker, 512 MB API limit; small sample, sequential phases, no production capacity claim. BCrypt runs on every request.",
+  "phases": [
+    {
+      "concurrency": 1,
+      "operations": 60,
+      "successes": 60,
+      "errors": 0,
+      "elapsed_seconds": 9.391975599981379,
+      "operations_per_second": 6.388432269789858,
+      "median_ms": 99.61555001791567,
+      "p95_ms": 221.14789998158813
+    },
+    {
+      "concurrency": 4,
+      "operations": 60,
+      "successes": 60,
+      "errors": 0,
+      "elapsed_seconds": 3.4388627999578603,
+      "operations_per_second": 17.447628326647763,
+      "median_ms": 144.81749999686144,
+      "p95_ms": 310.9052000218071
+    },
+    {
+      "concurrency": 8,
+      "operations": 60,
+      "successes": 60,
+      "errors": 0,
+      "elapsed_seconds": 2.659371200017631,
+      "operations_per_second": 22.561724365369606,
+      "median_ms": 236.4734500006307,
+      "p95_ms": 526.3337999931537
+    }
+  ]
+}

@@ -254,3 +254,101 @@ The script creates a uniquely named disposable Compose project, random credentia
 Current packaging verification on December 10, 2026: the multi-stage image built successfully and the complete disposable container acceptance script passed, including restart persistence and database outage/recovery. The 50 Java-test result above belongs to the security increment; this change does not modify Java application code. CI reruns those tests alongside the new packaging checks. Acceptance tests prove this exercised local scenario, not cloud availability or backup restoration.
 
 GitHub CI performs the same image build and acceptance script after Maven verification. It does not publish an image or deploy a cloud service. Base image tags are version-family tags rather than pinned digests: the process is repeatable, but builds are not guaranteed byte-identical as base images receive updates. Dependabot checks Dockerfile base-image updates weekly. Digest pinning, vulnerability scanning, registry publishing, TLS and production secret management remain future work.
+
+## Operations learning sequence
+
+Work proceeds in order: observability; measured load/database tuning; two API instances and load balancing; reliable asynchronous notifications; a measurement-based caching decision; then a temporary Terraform-managed AWS demonstration followed by teardown. No AWS resources are created during the local stages.
+
+### Observability
+
+Requests receive a validated X-Request-ID (or a generated UUID), also included in ECS JSON logs. Logs record method, route template, status, duration and instance, excluding query strings, credentials, cookies and bodies. Route templates keep request IDs and individual investigation IDs out of metric labels.
+
+Managers can read /actuator/metrics and /actuator/prometheus; associates and anonymous clients cannot. Metrics include HTTP request latency/errors, JVM usage and the Hikari database pool. The pool defaults to five connections per API instance; replicas multiply the total database connection budget.
+
+Micrometer tracing with Brave exports to Zipkin when enabled. Start the optional local trace viewer with the same four passwords configured:
+
+```powershell
+docker compose -f compose.yaml -f compose.observability.yaml up --build -d --wait
+```
+
+Zipkin is at http://localhost:9411. It is a local learning tool, not an authenticated production dashboard. TRACE_SAMPLE_RATE defaults to 1.0 for demonstration; lower it for larger workloads. Tracing is diagnostic and does not provide a business audit guarantee. Request IDs and trace IDs serve different purposes: request IDs help locate logs, while trace/span IDs connect instrumented operations.
+
+Run `python scripts/container_smoke.py --observability` after building the image. It verifies structured logs, absence of the generated test passwords in logs, protected HTTP/pool metrics and arrival of real traces at Zipkin. Machine-readable results live under evidence/. Failed experiments are not presented as successful verification.
+
+Observability verification: 52 Maven tests passed, and the real-container observability acceptance checks passed. Evidence: evidence/observability.json.
+
+### Measured database tuning and load
+
+The SQL microbenchmark uses a disposable PostgreSQL 17 database, 200,000 synthetic investigations and deliberately skewed ownership: associate-1 owns the oldest 2,000 rows. It records seven warm executions before and after an index, including EXPLAIN ANALYZE BUFFERS plans. Median execution fell from 76.114 ms to 0.114 ms for that first-page query. V3 adds (assignee, created_at DESC, id DESC), matching the filter and sort. The tradeoff is extra index storage and work on inserts/reassignments. This does not justify replication or partitioning for this project.
+
+Reproduce with `python scripts/database_benchmark.py`. This is a fixed-order local microbenchmark, not a universal speedup. API authentication, JSON handling, network delays and locking are outside the SQL execution measurement.
+
+`python scripts/load_benchmark.py` runs a separate disposable API/database stack. Each phase performs 48 searches and 12 creates, including CSRF acquisition for creates, with 1, 4 or 8 concurrent clients. Results report operations/second, median, p95 and errors in evidence/http-load.json. This is a small closed-loop test; it does not simulate millions of users, prove sustained capacity or identify a bottleneck solely from throughput. HTTP Basic repeats BCrypt verification on every request, which is separate from database query cost.
+
+### Two API instances and load balancing
+
+Start `docker compose -f compose.yaml -f compose.scale.yaml up --build -d --wait`. The normal user-facing address remains localhost:8080, now served by Nginx. It distributes requests across api-1 and api-2. Direct API ports are random localhost ports for testing; inspect them with `docker compose -f compose.yaml -f compose.scale.yaml port api 8080`.
+
+V4 adds Spring Session's PostgreSQL tables. This shares CSRF session state so a token fetched from one instance can be accepted by the other, without sticky routing. Basic credentials are still checked on every request: a shared session cookie is not a login token. Sessions expire after 15 minutes. PostgreSQL is reused to avoid introducing a new infrastructure dependency just for this small session workload; the tradeoff is additional database traffic and a shared database dependency.
+
+`python scripts/scale_smoke.py` verifies both instance IDs, a forced cross-instance CSRF write, reads after one API stops, and the restarted instance rejoining. Nginx uses passive failure detection and Docker DNS refresh. It does not blindly retry a POST that was already sent, since that could duplicate a write. A client can still receive an ambiguous failure and must reconcile or retry according to the operation's semantics.
+
+This demonstrates horizontal application instances, not multi-zone high availability. Nginx, PostgreSQL and the Docker host remain single points of failure. Each API has a five-connection pool, so two APIs can use ten connections before adding workers or administrative sessions.
+
+### Reliable asynchronous notifications
+
+V5 adds a transactional outbox and a simulated notification receipt table. Resolving an investigation writes status, history and the pending event in one database transaction. No broker request occurs inside that user transaction. When messaging is disabled, pending events stay in the database until publishers are enabled; older resolutions are not retroactively backfilled.
+
+Start the full local learning stack with the original four passwords plus RABBIT_PASSWORD configured:
+
+```powershell
+docker compose -f compose.yaml -f compose.scale.yaml -f compose.messaging.yaml up --build -d --wait
+```
+
+RabbitMQ's management UI is localhost:15672, user investigations and the configured broker password. It remains localhost-only. The API is still localhost:8080 through Nginx. For traces, also include compose.observability.yaml. Use the same file list when stopping or removing that stack.
+
+Read the implementation in this order:
+
+1. OutboxRepository saves a UUID event and request ID alongside resolution. It sends no external message.
+2. OutboxSchedule calls OutboxPublisher through a separate Spring bean so each attempt gets a transaction.
+3. OutboxPublisher locks one eligible row with FOR UPDATE SKIP LOCKED. Two publishers can work without claiming the same row simultaneously. It publishes a persistent UUID message, waits for a broker confirmation and checks that the message was routed before marking it published.
+4. NotificationListener runs in a separate worker container. It validates the UUID and calls NotificationRecorder.
+5. NotificationRecorder inserts one receipt per event ID using a database uniqueness constraint. The listener acknowledges only after the recording transaction returns successfully.
+
+A publisher crash after broker confirmation but before its database commit can publish the same event again. This is at-least-once delivery with an idempotent database side effect, not exactly-once messaging. A real email provider would need a separate idempotency contract; no real email is sent here.
+
+Publisher failures remain pending, with exponential delay capped at 60 seconds. Each attempt holds an outbox row lock while waiting for confirmation (bounded to three seconds after send), a simple implementation with a throughput/connection-use tradeoff. The request ID connects HTTP history to asynchronous logs; the asynchronous publisher can start a separate trace after the original request has ended.
+
+The worker makes an initial attempt plus two retries with bounded backoff. A failed message then goes to a durable dead-letter queue for inspection. Do not blindly replay a poison message; identify and correct its cause first. The single classic-queue RabbitMQ node and its volume are not a replicated HA broker, and classic dead-letter transfer is not a distributed loss-proof guarantee. Backups, retention, automated dead-letter replay and broker clustering are not delivered.
+
+Managers can inspect the latest 50 events at /operations/outbox and receipts at /operations/notifications. Published means the broker confirmed routing, not that the worker finished. The presence of a receipt proves this simulated side effect completed. Notification publish/consume counters distinguish confirmed/retry and recorded/duplicate outcomes. Core API readiness deliberately does not depend on RabbitMQ, so a broker outage does not prevent recording investigations; monitor pending events and broker queues separately.
+
+The worker uses the same JAR in a separate non-web process. It can stop/restart independently, but shares the database/schema and release artifact: this is a modular service with a separate worker, not a claim of fully independent microservices. Extracting a genuinely independent service would require a versioned event contract, separate data ownership, deployment/compatibility rules and additional operational work.
+
+Run `python scripts/messaging_smoke.py` to exercise broker outage/recovery, worker downtime, duplicate delivery and dead-letter handling. It uses disposable data and sends no external messages. A separate Java test injects an outbox failure and verifies status/history rollback.
+
+Notification verification: 53 Java tests passed, including transactional outbox rollback. The real broker acceptance suite passed all outage, recovery, duplicate and dead-letter scenarios; see evidence/messaging.json.
+
+### Caching decision
+
+Redis data caching is deliberately not added. The measured ownership query is inexpensive after indexing, and the HTTP experiment has not established a repeated expensive database read as the bottleneck. These are different workloads, so comparing their timings does not prove where all API time is spent. Evidence/cache-decision.json records the decision and its limits.
+
+A cache would add staleness, invalidation, memory and outage behavior. Ownership changes must take effect immediately, so cached records must never substitute for live authorization. A future candidate needs a measured repeated-read cost and an explicit stale-data tolerance, followed by tests for invalidation, cache failure and cross-user isolation. Track hit rate and latency before claiming a benefit. Shared CSRF sessions are state storage, not a business-data cache.
+
+### Temporary AWS demonstration
+
+`python scripts/aws_demo.py` creates an isolated Terraform environment, uploads the locally tested `retail-investigation-service:local` image to ECR, runs acceptance checks through AWS Systems Manager, and attempts cleanup in a `finally` block. Authenticate your default AWS CLI profile first. Docker, Python and Terraform are required. This command creates billable resources; it is an ephemeral demonstration, not a free hosting service.
+
+Terraform owns a dedicated VPC, subnet, internet gateway, security group, ECR repository, IAM instance role and one m7i.large EC2 instance with an encrypted disposable root disk. The security group has no inbound rules. The application is reached from the host through Systems Manager rather than a public HTTP endpoint. Two API containers, Nginx, PostgreSQL, RabbitMQ and a worker share this host. A host failure still affects all of them; this is not multi-host or multi-AZ high availability.
+
+The EC2 role can pull this repository's image and read this demo's runtime parameter. Generated application passwords are stored temporarily in SSM SecureString, retrieved in memory on the host and passed to containers. They are not Terraform variables or outputs. Docker administrators on the host can inspect container environments, so this does not protect secrets from a compromised host. No production data or real notifications are used. The image is deployed by digest; third-party Compose image tags are not all digest-pinned.
+
+The remote check verifies authentication, ownership denial, both API instances, resolution with preserved count variance, an asynchronous notification receipt, and protected Prometheus metrics. It does not rerun every local failure scenario or load benchmark. `evidence/aws-demo.json` records only the observed cloud result and cleanup status; local verification remains separate.
+
+The runner deletes its SSM parameter and destroys its Terraform resources on completion or failure. EC2 also schedules termination after two hours as a backstop. That timer does not remove ECR, networking or IAM resources. If the runner is killed or loses AWS access, restore access and run `terraform -chdir=infra/aws destroy -var="project_name=THE_RECORDED_PROJECT"`. Inspect `evidence/aws-demo.json`, Terraform state and the AWS account to confirm cleanup; an interrupted script is not proof that billing stopped. State and plans are ignored by Git and must be preserved until cleanup succeeds. Never run this cleanup against an unrelated state directory.
+
+This is a manually invoked deployment demonstration. GitHub CI validates the application and local failure scenarios; it does not automatically deploy to AWS. Production improvements would include HTTPS ingress, managed backups, multiple hosts, restricted deployment credentials, image vulnerability review and a controlled release/rollback pipeline.
+
+Deployment lessons: select the digest associated with the intended ECR tag because repositories also contain provenance manifests. Run RabbitMQ diagnostics as the broker user so a startup health check cannot create a root-owned cookie. Validate the non-web worker through its completed notification receipt, not an HTTP health check it does not expose. Keep synthetic run IDs within the API's identifier contract. Refresh temporary AWS credentials before each Terraform operation, and retry only transient read-only status requests; blindly replaying a mutation after a timeout can duplicate work. The demo uses non-burstable compute after CPU-limited startup proved slow. Failed attempts and their cleanup outcomes are retained as audit evidence rather than presented as successful deployments.
+
+Verified December 11, 2026: the final AWS run passed all six acceptance assertions and sent zero external messages. Terraform destroy completed. An independent account check confirmed all four attempts' demo instances terminated, their VPCs and ECR repositories absent, their runtime parameters removed, and Terraform state empty. See `evidence/aws-demo.json`; the three earlier attempt files preserve failures and cleanup history. This demonstrates a temporary deployment, not a currently hosted service. The same acceptance scenario passed locally, and three isolated retry-boundary tests passed without AWS access.

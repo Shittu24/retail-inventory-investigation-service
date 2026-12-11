@@ -20,13 +20,14 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "management.prometheus.metrics.export.enabled=true")
 class InvestigationApiTests extends PostgresTestSupport {
     @LocalServerPort int port;
     @Autowired JdbcClient jdbc;
     private final JsonMapper json = JsonMapper.builder().build();
 
-    @BeforeEach void clearInvestigations() { jdbc.sql("DELETE FROM investigation_events").update(); jdbc.sql("DELETE FROM investigations").update(); }
+    @BeforeEach void clearInvestigations() { jdbc.sql("DELETE FROM notification_receipts").update(); jdbc.sql("DELETE FROM resolution_outbox").update(); jdbc.sql("DELETE FROM investigation_events").update(); jdbc.sql("DELETE FROM investigations").update(); }
 
     private ObjectNode request(String reconciliation) {
         var node = json.createObjectNode();
@@ -409,5 +410,54 @@ class InvestigationApiTests extends PostgresTestSupport {
         }
 
         assertEquals(0, tree(call("GET", "/investigations", null)).path("items").size());
+    }
+
+    @Test
+    void metricsAreManagerOnlyAndIncludeRequestMeasurements() throws Exception {
+        call("GET", "/investigations", null);
+        assertEquals(401, callAs(null, "", "GET", "/actuator/metrics", null, false).statusCode());
+        assertEquals(403, callAs("associate-1", "test-only-password", "GET",
+                "/actuator/prometheus", null, false).statusCode());
+        var metrics = call("GET", "/actuator/metrics/http.server.requests", null);
+        assertEquals(200, metrics.statusCode());
+        assertEquals("http.server.requests", tree(metrics).path("name").asText());
+        assertTrue(call("GET", "/actuator/prometheus", null).body().contains("http_server_requests_seconds"));
+    }
+
+    @Test
+    void requestIdsAreSanitizedAndReturnedEvenForUnauthorizedRequests() throws Exception {
+        try (var client = HttpClient.newHttpClient()) {
+            var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/investigations"))
+                    .header("X-Request-ID", "safe-request-123").GET().build();
+            var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            assertEquals(401, response.statusCode());
+            assertEquals("safe-request-123", response.headers().firstValue("X-Request-ID").orElseThrow());
+
+            var invalid = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/actuator/health"))
+                    .header("X-Request-ID", "invalid value").GET().build();
+            var sanitized = client.send(invalid, HttpResponse.BodyHandlers.ofString());
+            assertDoesNotThrow(() -> UUID.fromString(sanitized.headers().firstValue("X-Request-ID").orElseThrow()));
+        }
+    }
+
+    @Test
+    void resolutionAndOutboxRollBackTogether() throws Exception {
+        String path = "/investigations/" + tree(post(request("OUTBOX-ROLLBACK"))).path("id").asText();
+        call("POST", path + "/assignment", "{\"assignee\":\"associate-1\"}");
+        call("POST", path + "/start", "{}");
+        jdbc.sql("ALTER TABLE resolution_outbox ADD CONSTRAINT reject_test_event CHECK (attempts < 0)").update();
+
+        try {
+            assertEquals(503, call("POST", path + "/resolution", "{\"resolution\":\"Confirmed\"}").statusCode());
+            assertEquals("IN_PROGRESS", tree(call("GET", path, null)).path("status").asText());
+            assertEquals(2, tree(call("GET", path + "/history", null)).size());
+            assertEquals(0, tree(call("GET", "/operations/outbox", null)).size());
+        } finally {
+            jdbc.sql("ALTER TABLE resolution_outbox DROP CONSTRAINT reject_test_event").update();
+        }
+
+        assertEquals(200, call("POST", path + "/resolution", "{\"resolution\":\"Confirmed\"}").statusCode());
+        assertEquals(1, tree(call("GET", "/operations/outbox", null)).size());
+        assertEquals(403, callAs("associate-1", "test-only-password", "GET", "/operations/outbox", null, false).statusCode());
     }
 }

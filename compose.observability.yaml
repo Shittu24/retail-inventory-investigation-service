@@ -1,0 +1,9 @@
+services:
+  api:
+    environment:
+      TRACING_EXPORT_ENABLED: "true"
+  zipkin:
+    image: openzipkin/zipkin:3
+    ports:
+      - "127.0.0.1:${ZIPKIN_HOST_PORT:-9411}:9411"
+    mem_limit: 384m

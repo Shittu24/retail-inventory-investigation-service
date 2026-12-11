@@ -1,0 +1,6 @@
+{
+  "both_instances_served_requests": true,
+  "cross_instance_csrf_write": true,
+  "reads_survived_one_api_stop": true,
+  "restarted_api_rejoined": true
+}
