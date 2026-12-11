@@ -284,3 +284,13 @@ The SQL microbenchmark uses a disposable PostgreSQL 17 database, 200,000 synthet
 Reproduce with `python scripts/database_benchmark.py`. This is a fixed-order local microbenchmark, not a universal speedup. API authentication, JSON handling, network delays and locking are outside the SQL execution measurement.
 
 `python scripts/load_benchmark.py` runs a separate disposable API/database stack. Each phase performs 48 searches and 12 creates, including CSRF acquisition for creates, with 1, 4 or 8 concurrent clients. Results report operations/second, median, p95 and errors in evidence/http-load.json. This is a small closed-loop test; it does not simulate millions of users, prove sustained capacity or identify a bottleneck solely from throughput. HTTP Basic repeats BCrypt verification on every request, which is separate from database query cost.
+
+### Two API instances and load balancing
+
+Start `docker compose -f compose.yaml -f compose.scale.yaml up --build -d --wait`. The normal user-facing address remains localhost:8080, now served by Nginx. It distributes requests across api-1 and api-2. Direct API ports are random localhost ports for testing; inspect them with `docker compose -f compose.yaml -f compose.scale.yaml port api 8080`.
+
+V4 adds Spring Session's PostgreSQL tables. This shares CSRF session state so a token fetched from one instance can be accepted by the other, without sticky routing. Basic credentials are still checked on every request: a shared session cookie is not a login token. Sessions expire after 15 minutes. PostgreSQL is reused to avoid introducing a new infrastructure dependency just for this small session workload; the tradeoff is additional database traffic and a shared database dependency.
+
+`python scripts/scale_smoke.py` verifies both instance IDs, a forced cross-instance CSRF write, reads after one API stops, and the restarted instance rejoining. Nginx uses passive failure detection and Docker DNS refresh. It does not blindly retry a POST that was already sent, since that could duplicate a write. A client can still receive an ambiguous failure and must reconcile or retry according to the operation's semantics.
+
+This demonstrates horizontal application instances, not multi-zone high availability. Nginx, PostgreSQL and the Docker host remain single points of failure. Each API has a five-connection pool, so two APIs can use ten connections before adding workers or administrative sessions.

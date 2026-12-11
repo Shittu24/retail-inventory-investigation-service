@@ -51,6 +51,7 @@ def compose(*arguments):
 
 class Client:
     def __init__(self, base_url, username=None, password=None):
+        self.auto_csrf = True
         self.base_url = base_url
         self.opener = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
@@ -62,7 +63,7 @@ class Client:
     def request(self, method, path, body=None, expected=200):
         # Basic authentication can clear a previous CSRF token. Refresh before
         # every write rather than assuming one token lasts for the whole workflow.
-        if method == "POST":
+        if method == "POST" and self.auto_csrf:
             self.csrf()
         headers = self.headers.copy()
         data = None

@@ -28,3 +28,5 @@ jobs:
         run: docker build --tag retail-investigation-service:local .
       - name: Verify container stack
         run: python3 scripts/container_smoke.py --observability
+      - name: Verify two-instance routing and shared sessions
+        run: python3 scripts/scale_smoke.py
