@@ -254,3 +254,25 @@ The script creates a uniquely named disposable Compose project, random credentia
 Current packaging verification on December 10, 2026: the multi-stage image built successfully and the complete disposable container acceptance script passed, including restart persistence and database outage/recovery. The 50 Java-test result above belongs to the security increment; this change does not modify Java application code. CI reruns those tests alongside the new packaging checks. Acceptance tests prove this exercised local scenario, not cloud availability or backup restoration.
 
 GitHub CI performs the same image build and acceptance script after Maven verification. It does not publish an image or deploy a cloud service. Base image tags are version-family tags rather than pinned digests: the process is repeatable, but builds are not guaranteed byte-identical as base images receive updates. Dependabot checks Dockerfile base-image updates weekly. Digest pinning, vulnerability scanning, registry publishing, TLS and production secret management remain future work.
+
+## Operations learning sequence
+
+Work proceeds in order: observability; measured load/database tuning; two API instances and load balancing; reliable asynchronous notifications; a measurement-based caching decision; then a temporary Terraform-managed AWS demonstration followed by teardown. No AWS resources are created during the local stages.
+
+### Observability
+
+Requests receive a validated X-Request-ID (or a generated UUID), also included in ECS JSON logs. Logs record method, route template, status, duration and instance, excluding query strings, credentials, cookies and bodies. Route templates keep request IDs and individual investigation IDs out of metric labels.
+
+Managers can read /actuator/metrics and /actuator/prometheus; associates and anonymous clients cannot. Metrics include HTTP request latency/errors, JVM usage and the Hikari database pool. The pool defaults to five connections per API instance; replicas multiply the total database connection budget.
+
+Micrometer tracing with Brave exports to Zipkin when enabled. Start the optional local trace viewer with the same four passwords configured:
+
+```powershell
+docker compose -f compose.yaml -f compose.observability.yaml up --build -d --wait
+```
+
+Zipkin is at http://localhost:9411. It is a local learning tool, not an authenticated production dashboard. TRACE_SAMPLE_RATE defaults to 1.0 for demonstration; lower it for larger workloads. Tracing is diagnostic and does not provide a business audit guarantee. Request IDs and trace IDs serve different purposes: request IDs help locate logs, while trace/span IDs connect instrumented operations.
+
+Run `python scripts/container_smoke.py --observability` after building the image. It verifies structured logs, absence of the generated test passwords in logs, protected HTTP/pool metrics and arrival of real traces at Zipkin. Machine-readable results live under evidence/. Failed experiments are not presented as successful verification.
+
+Observability verification: 52 Maven tests passed, and the real-container observability acceptance checks passed. Evidence: evidence/observability.json.

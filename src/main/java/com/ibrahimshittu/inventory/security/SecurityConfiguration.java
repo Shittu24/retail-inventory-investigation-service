@@ -25,6 +25,7 @@ public class SecurityConfiguration {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/liveness",
                         "/actuator/health/readiness").permitAll()
+                .requestMatchers("/actuator/metrics", "/actuator/metrics/**", "/actuator/prometheus").hasRole("MANAGER")
                 .requestMatchers("/csrf", "/investigations", "/investigations/**").authenticated()
                 .anyRequest().denyAll());
 

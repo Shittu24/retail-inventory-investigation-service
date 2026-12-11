@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import secrets
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -20,6 +21,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = "investigation-smoke-" + uuid.uuid4().hex[:12]
+COMPOSE_FILES = ["compose.yaml"]
 ENVIRONMENT = os.environ.copy()
 ENVIRONMENT.update({
     "DB_PASSWORD": secrets.token_urlsafe(24),
@@ -29,13 +31,16 @@ ENVIRONMENT.update({
     # Port zero lets Docker choose unused host ports.
     "API_HOST_PORT": "0",
     "DB_HOST_PORT": "0",
+    "ZIPKIN_HOST_PORT": "0",
 })
 
 
 def compose(*arguments):
+    files = []
+    for filename in COMPOSE_FILES:
+        files.extend(["--file", str(ROOT / filename)])
     result = subprocess.run(
-        ["docker", "compose", "--project-name", PROJECT,
-         "--file", str(ROOT / "compose.yaml"), *arguments],
+        ["docker", "compose", "--project-name", PROJECT, *files, *arguments],
         cwd=ROOT, env=ENVIRONMENT, text=True, capture_output=True, timeout=240,
     )
     if result.returncode != 0:
@@ -72,6 +77,8 @@ class Client:
             response = error
         with response:
             payload = response.read()
+            self.last_payload = payload.decode()
+            self.last_headers = dict(response.headers)
             if response.code != expected:
                 raise AssertionError(f"{method} {path}: expected {expected}, got {response.code}")
             if not payload or "application/json" not in response.headers.get("Content-Type", ""):
@@ -151,10 +158,41 @@ def main():
         wait_ready(public)
         assert manager.request("GET", path)["countedQuantity"] == 89
         print("PASS: database outage readiness, liveness and recovery with persistent data", flush=True)
+
+        if "--observability" in sys.argv:
+            other = Client(base_url, "associate-2", ENVIRONMENT["ASSOCIATE_TWO_PASSWORD"])
+            manager.request("GET", "/actuator/prometheus")
+            assert "http_server_requests_seconds" in manager.last_payload
+            assert "hikaricp_connections" in manager.last_payload
+            other.request("GET", "/actuator/prometheus", expected=403)
+            log_output = compose("logs", "--no-log-prefix", "api")
+            for key in ("DB_PASSWORD", "MANAGER_PASSWORD", "ASSOCIATE_ONE_PASSWORD", "ASSOCIATE_TWO_PASSWORD"):
+                assert ENVIRONMENT[key] not in log_output
+            log_records = [json.loads(line) for line in log_output.splitlines() if line.startswith("{")]
+            request_logs = [record for record in log_records if record.get("message") == "HTTP request completed"]
+            assert request_logs and request_logs[-1].get("requestId")
+            zipkin_port = compose("port", "zipkin", "9411").rsplit(":", 1)[1]
+            traces = []
+            for _ in range(30):
+                with urllib.request.urlopen(f"http://127.0.0.1:{zipkin_port}/api/v2/traces?limit=1", timeout=5) as response:
+                    traces = json.load(response)
+                if traces:
+                    break
+                time.sleep(1)
+            assert traces, "No trace reached Zipkin"
+            output = ROOT / "evidence/observability.json"
+            output.parent.mkdir(exist_ok=True)
+            output.write_text(json.dumps({"structured_request_logs": True, "passwords_absent_from_logs": True,
+                                          "prometheus_http_and_pool_metrics": True,
+                                          "associate_metrics_access_denied": True,
+                                          "zipkin_trace_received": True}, indent=2) + "\n")
+            print("PASS: structured logs, protected metrics and trace export to Zipkin", flush=True)
     finally:
         # Only the unique project created above is removed, including its test volume.
         compose("down", "--volumes", "--remove-orphans")
 
 
 if __name__ == "__main__":
+    if "--observability" in sys.argv:
+        COMPOSE_FILES.append("compose.observability.yaml")
     main()

@@ -20,7 +20,8 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "management.prometheus.metrics.export.enabled=true")
 class InvestigationApiTests extends PostgresTestSupport {
     @LocalServerPort int port;
     @Autowired JdbcClient jdbc;
@@ -409,5 +410,33 @@ class InvestigationApiTests extends PostgresTestSupport {
         }
 
         assertEquals(0, tree(call("GET", "/investigations", null)).path("items").size());
+    }
+
+    @Test
+    void metricsAreManagerOnlyAndIncludeRequestMeasurements() throws Exception {
+        call("GET", "/investigations", null);
+        assertEquals(401, callAs(null, "", "GET", "/actuator/metrics", null, false).statusCode());
+        assertEquals(403, callAs("associate-1", "test-only-password", "GET",
+                "/actuator/prometheus", null, false).statusCode());
+        var metrics = call("GET", "/actuator/metrics/http.server.requests", null);
+        assertEquals(200, metrics.statusCode());
+        assertEquals("http.server.requests", tree(metrics).path("name").asText());
+        assertTrue(call("GET", "/actuator/prometheus", null).body().contains("http_server_requests_seconds"));
+    }
+
+    @Test
+    void requestIdsAreSanitizedAndReturnedEvenForUnauthorizedRequests() throws Exception {
+        try (var client = HttpClient.newHttpClient()) {
+            var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/investigations"))
+                    .header("X-Request-ID", "safe-request-123").GET().build();
+            var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            assertEquals(401, response.statusCode());
+            assertEquals("safe-request-123", response.headers().firstValue("X-Request-ID").orElseThrow());
+
+            var invalid = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/actuator/health"))
+                    .header("X-Request-ID", "invalid value").GET().build();
+            var sanitized = client.send(invalid, HttpResponse.BodyHandlers.ofString());
+            assertDoesNotThrow(() -> UUID.fromString(sanitized.headers().firstValue("X-Request-ID").orElseThrow()));
+        }
     }
 }
