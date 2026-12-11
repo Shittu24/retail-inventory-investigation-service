@@ -84,6 +84,10 @@ These are **historical, recorded results**, not measurements rerun simply by rea
 
 ## Five-minute local demonstration
 
+You can now demonstrate through the browser instead of the terminal: run `python scripts/local_workspace.py start`, open its printed URL, and use the generated manager credentials in the printed login file. Show the same sequence below using **New investigation**, the record's workflow controls, **Activity history**, and **Notification activity**. Sign in as an associate to demonstrate ownership restrictions. The launcher keeps local data between runs; `python scripts/local_workspace.py stop` stops it. It does not use AWS.
+
+The browser is deliberately plain HTML/CSS/JavaScript, served by the same Spring Boot application. Same-origin requests avoid a separate frontend server and CORS setup. Role-aware buttons improve usability; server-side checks still provide security. Credentials stay in page memory rather than localStorage, and each write obtains a fresh CSRF token. A failed response does not trigger an automatic write retry, because the server might already have committed it. Future improvements could include an identity provider, accessibility auditing and richer search, rather than adding a framework without a need.
+
 Before the call, start Docker Desktop and run these commands from the repository. Startup and image building are outside the five minutes:
 
 ```powershell

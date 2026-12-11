@@ -16,6 +16,39 @@ For the architecture, engineering decisions, five-minute local demonstration, re
 
 ## Run locally
 
+### Browser workspace (recommended for trying the app)
+
+Start Docker Desktop, install Python, then run:
+
+```powershell
+python scripts/local_workspace.py start
+```
+
+The launcher builds the image, starts two API instances with PostgreSQL, Nginx and RabbitMQ, and prints the local browser URL. It also prints the path to `login.txt`, containing generated passwords for `manager-1`, `associate-1` and `associate-2`. These demo credentials live in your local application-data directory outside Git. They are ordinary local files, not a production secret vault; do not share them. The launcher does not create AWS resources.
+
+Sign in as a manager, choose **New investigation**, then **Fill sample values for a local test** if useful. Review the values and submit. Open the record to assign, start, comment and resolve it. The manager's **Notification activity** view distinguishes publication confirmation from worker receipts. Associates only see records assigned to them. Counts shown above the queue describe the current page, not the whole database.
+
+```powershell
+python scripts/local_workspace.py stop
+```
+
+Stopping preserves the database and account configuration. Run `start` again to resume, and use the newly printed URL because the host port may change. Keep `workspace.json` in the printed application-data directory; it contains the passwords needed for this database. This stack is separate from the manual Compose stack below. Do not run both if local memory is limited.
+
+The frontend is plain HTML, CSS and JavaScript served by Spring Boot from `src/main/resources/static`. No Node build or frontend framework is needed. `/api/me` reports the authenticated username and role. The browser keeps Basic credentials only in memory, refreshes CSRF before writes, and requires a new sign-in after reload. Sign-out clears the page's credentials and record views; this is not an identity-provider logout or password revocation. Notes and history render as text rather than HTML. API permissions remain authoritative even if someone changes the page's buttons.
+
+To run the disposable browser acceptance test:
+
+```powershell
+python -m pip install -r requirements-browser.txt
+python -m playwright install chromium
+docker build -t retail-investigation-service:local .
+python scripts/browser_smoke.py
+```
+
+It checks real browser actions, account scopes, invalid input, network-failure states, safe note rendering and mobile layout. Screenshots are written to `target/browser-review/`; the test removes its own stack. No external notification is sent.
+
+### Manual Compose setup
+
 Install Docker Desktop and start it. Docker builds the Java application, so running the container stack requires no host JDK or Maven. First execution downloads the build/runtime images, PostgreSQL and Maven dependencies. To edit/run Java outside Docker, install JDK 21 as well.
 
 PowerShell:

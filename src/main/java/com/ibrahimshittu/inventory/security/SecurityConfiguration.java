@@ -24,11 +24,14 @@ public class SecurityConfiguration {
         http.authorizeHttpRequests(authorize -> authorize
                 // Allow internal error rendering without changing an original 400/404 to 401.
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                // Only the static interface is public. Its API calls still require
+                // credentials, CSRF protection on writes and server-side permissions.
+                .requestMatchers(HttpMethod.GET, "/", "/index.html", "/styles.css", "/app.js", "/favicon.svg").permitAll()
                 .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/liveness",
                         "/actuator/health/readiness").permitAll()
                 .requestMatchers("/operations/**").hasRole("MANAGER")
                 .requestMatchers("/actuator/metrics", "/actuator/metrics/**", "/actuator/prometheus").hasRole("MANAGER")
-                .requestMatchers("/csrf", "/investigations", "/investigations/**").authenticated()
+                .requestMatchers("/api/me", "/csrf", "/investigations", "/investigations/**").authenticated()
                 .anyRequest().denyAll());
 
         http.httpBasic(Customizer.withDefaults());

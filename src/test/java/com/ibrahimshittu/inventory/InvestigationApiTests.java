@@ -84,6 +84,20 @@ class InvestigationApiTests extends PostgresTestSupport {
     }
     private JsonNode tree(HttpResponse<String> response) { return json.readTree(response.body()); }
 
+    @Test void browserShellIsPublicButIdentityRequiresAuthentication() throws Exception {
+        for (String path : java.util.List.of("/", "/index.html", "/styles.css", "/app.js", "/favicon.svg")) {
+            assertEquals(200, callAs(null, "", "GET", path, null, false).statusCode(), path);
+        }
+        assertEquals(401, callAs(null, "", "GET", "/api/me", null, false).statusCode());
+        var manager = tree(call("GET", "/api/me", null));
+        assertEquals("manager-1", manager.path("username").asText());
+        assertEquals("MANAGER", manager.path("role").asText());
+        assertFalse(manager.has("password"));
+        var associate = tree(callAs("associate-1", "test-only-password", "GET", "/api/me", null, false));
+        assertEquals("ASSOCIATE", associate.path("role").asText());
+        assertEquals("associate-1", associate.path("username").asText());
+    }
+
     @Test void createsPersistsAndFetchesEvidence() throws Exception {
         var response = post(request("CNT-1"));
         assertEquals(201, response.statusCode());
