@@ -10,7 +10,9 @@ A Java service for recording inventory discrepancies so associates can investiga
 - Input validation, structured error responses and health probes.
 - Maven Wrapper and GitHub Actions compilation, integration tests and JAR packaging.
 
-Assignment, comments, resolution, transactional workflow history, authentication and manager/associate permissions are implemented. Docker packaging and a local API/database stack are implemented. A production identity provider and cloud deployment remain future work. CI includes tests, image build and container acceptance checks; continuous deployment is planned.
+Assignment, comments, resolution, transactional workflow history, authentication and manager/associate permissions are implemented. Docker packaging, observability, two-instance routing and reliable asynchronous notification receipts are implemented. A temporary Terraform AWS deployment was verified and destroyed. A production identity provider and automatic continuous deployment remain future work. CI includes tests, image build and container acceptance checks.
+
+For the architecture, engineering decisions, five-minute local demonstration, resume bullets and interview practice, read [the project guide](PROJECT_GUIDE.md). Start the interactive demonstration with `python scripts/interview_demo.py` after building the local image.
 
 ## Run locally
 
@@ -253,7 +255,7 @@ The script creates a uniquely named disposable Compose project, random credentia
 
 Current packaging verification on December 10, 2026: the multi-stage image built successfully and the complete disposable container acceptance script passed, including restart persistence and database outage/recovery. The 50 Java-test result above belongs to the security increment; this change does not modify Java application code. CI reruns those tests alongside the new packaging checks. Acceptance tests prove this exercised local scenario, not cloud availability or backup restoration.
 
-GitHub CI performs the same image build and acceptance script after Maven verification. It does not publish an image or deploy a cloud service. Base image tags are version-family tags rather than pinned digests: the process is repeatable, but builds are not guaranteed byte-identical as base images receive updates. Dependabot checks Dockerfile base-image updates weekly. Digest pinning, vulnerability scanning, registry publishing, TLS and production secret management remain future work.
+GitHub CI performs the same image build and acceptance script after Maven verification. It does not publish an image or deploy a cloud service. Base image tags are version-family tags rather than pinned digests: the process is repeatable, but builds are not guaranteed byte-identical as base images receive updates. Dependabot checks Dockerfile base-image updates weekly. Base-image digest pinning, CI-enforced vulnerability gates, automatic registry publishing, TLS ingress and production secret management remain future work. The separate manual AWS demo pushes to ECR with scan-on-push enabled and deploys the application by digest; it does not implement a vulnerability-based release gate.
 
 ## Operations learning sequence
 
