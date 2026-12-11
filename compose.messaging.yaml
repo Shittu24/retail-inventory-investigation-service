@@ -1,0 +1,55 @@
+services:
+  api:
+    environment:
+      PUBLISHER_ENABLED: "true"
+      RABBIT_HOST: rabbit
+      RABBIT_USER: investigations
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:?Set RABBIT_PASSWORD}
+
+  api2:
+    environment:
+      PUBLISHER_ENABLED: "true"
+      RABBIT_HOST: rabbit
+      RABBIT_USER: investigations
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:?Set RABBIT_PASSWORD}
+
+  worker:
+    extends:
+      file: compose.yaml
+      service: api
+    environment:
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      INSTANCE_NAME: notification-worker
+      WORKER_ENABLED: "true"
+      PUBLISHER_ENABLED: "false"
+      RABBIT_HOST: rabbit
+      RABBIT_USER: investigations
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:?Set RABBIT_PASSWORD}
+    ports: !reset []
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbit:
+        condition: service_healthy
+
+  rabbit:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbit
+    environment:
+      RABBITMQ_DEFAULT_USER: investigations
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:?Set RABBIT_PASSWORD}
+    ports:
+      - "127.0.0.1:${RABBIT_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+    mem_limit: 512m
+
+volumes:
+  rabbit-data:

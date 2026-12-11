@@ -294,3 +294,37 @@ V4 adds Spring Session's PostgreSQL tables. This shares CSRF session state so a 
 `python scripts/scale_smoke.py` verifies both instance IDs, a forced cross-instance CSRF write, reads after one API stops, and the restarted instance rejoining. Nginx uses passive failure detection and Docker DNS refresh. It does not blindly retry a POST that was already sent, since that could duplicate a write. A client can still receive an ambiguous failure and must reconcile or retry according to the operation's semantics.
 
 This demonstrates horizontal application instances, not multi-zone high availability. Nginx, PostgreSQL and the Docker host remain single points of failure. Each API has a five-connection pool, so two APIs can use ten connections before adding workers or administrative sessions.
+
+### Reliable asynchronous notifications
+
+V5 adds a transactional outbox and a simulated notification receipt table. Resolving an investigation writes status, history and the pending event in one database transaction. No broker request occurs inside that user transaction. When messaging is disabled, pending events stay in the database until publishers are enabled; older resolutions are not retroactively backfilled.
+
+Start the full local learning stack with the original four passwords plus RABBIT_PASSWORD configured:
+
+```powershell
+docker compose -f compose.yaml -f compose.scale.yaml -f compose.messaging.yaml up --build -d --wait
+```
+
+RabbitMQ's management UI is localhost:15672, user investigations and the configured broker password. It remains localhost-only. The API is still localhost:8080 through Nginx. For traces, also include compose.observability.yaml. Use the same file list when stopping or removing that stack.
+
+Read the implementation in this order:
+
+1. OutboxRepository saves a UUID event and request ID alongside resolution. It sends no external message.
+2. OutboxSchedule calls OutboxPublisher through a separate Spring bean so each attempt gets a transaction.
+3. OutboxPublisher locks one eligible row with FOR UPDATE SKIP LOCKED. Two publishers can work without claiming the same row simultaneously. It publishes a persistent UUID message, waits for a broker confirmation and checks that the message was routed before marking it published.
+4. NotificationListener runs in a separate worker container. It validates the UUID and calls NotificationRecorder.
+5. NotificationRecorder inserts one receipt per event ID using a database uniqueness constraint. The listener acknowledges only after the recording transaction returns successfully.
+
+A publisher crash after broker confirmation but before its database commit can publish the same event again. This is at-least-once delivery with an idempotent database side effect, not exactly-once messaging. A real email provider would need a separate idempotency contract; no real email is sent here.
+
+Publisher failures remain pending, with exponential delay capped at 60 seconds. Each attempt holds an outbox row lock while waiting for confirmation (bounded to three seconds after send), a simple implementation with a throughput/connection-use tradeoff. The request ID connects HTTP history to asynchronous logs; the asynchronous publisher can start a separate trace after the original request has ended.
+
+The worker makes an initial attempt plus two retries with bounded backoff. A failed message then goes to a durable dead-letter queue for inspection. Do not blindly replay a poison message; identify and correct its cause first. The single classic-queue RabbitMQ node and its volume are not a replicated HA broker, and classic dead-letter transfer is not a distributed loss-proof guarantee. Backups, retention, automated dead-letter replay and broker clustering are not delivered.
+
+Managers can inspect the latest 50 events at /operations/outbox and receipts at /operations/notifications. Published means the broker confirmed routing, not that the worker finished. The presence of a receipt proves this simulated side effect completed. Notification publish/consume counters distinguish confirmed/retry and recorded/duplicate outcomes. Core API readiness deliberately does not depend on RabbitMQ, so a broker outage does not prevent recording investigations; monitor pending events and broker queues separately.
+
+The worker uses the same JAR in a separate non-web process. It can stop/restart independently, but shares the database/schema and release artifact: this is a modular service with a separate worker, not a claim of fully independent microservices. Extracting a genuinely independent service would require a versioned event contract, separate data ownership, deployment/compatibility rules and additional operational work.
+
+Run `python scripts/messaging_smoke.py` to exercise broker outage/recovery, worker downtime, duplicate delivery and dead-letter handling. It uses disposable data and sends no external messages. A separate Java test injects an outbox failure and verifies status/history rollback.
+
+Notification verification: 53 Java tests passed, including transactional outbox rollback. The real broker acceptance suite passed all outage, recovery, duplicate and dead-letter scenarios; see evidence/messaging.json.

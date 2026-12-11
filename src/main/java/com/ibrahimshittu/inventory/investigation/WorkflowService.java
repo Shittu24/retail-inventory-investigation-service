@@ -12,12 +12,15 @@ public class WorkflowService {
     private final WorkflowRepository workflowRepository;
     private final InvestigationService investigationService;
     private final InvestigationAccess access;
+    private final com.ibrahimshittu.inventory.notification.OutboxRepository outbox;
 
     public WorkflowService(WorkflowRepository workflowRepository, InvestigationService investigationService,
-                           InvestigationAccess access) {
+                           InvestigationAccess access,
+                           com.ibrahimshittu.inventory.notification.OutboxRepository outbox) {
         this.workflowRepository = workflowRepository;
         this.investigationService = investigationService;
         this.access = access;
+        this.outbox = outbox;
     }
 
     @Transactional
@@ -68,6 +71,7 @@ public class WorkflowService {
         String resolution = request.resolution().strip();
         workflowRepository.resolve(id, resolution);
         workflowRepository.addEvent(id, "RESOLVED", access.username(), resolution);
+        outbox.enqueueResolution(id);
 
         return investigationService.find(id);
     }

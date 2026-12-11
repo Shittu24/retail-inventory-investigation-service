@@ -27,7 +27,7 @@ class InvestigationApiTests extends PostgresTestSupport {
     @Autowired JdbcClient jdbc;
     private final JsonMapper json = JsonMapper.builder().build();
 
-    @BeforeEach void clearInvestigations() { jdbc.sql("DELETE FROM investigation_events").update(); jdbc.sql("DELETE FROM investigations").update(); }
+    @BeforeEach void clearInvestigations() { jdbc.sql("DELETE FROM notification_receipts").update(); jdbc.sql("DELETE FROM resolution_outbox").update(); jdbc.sql("DELETE FROM investigation_events").update(); jdbc.sql("DELETE FROM investigations").update(); }
 
     private ObjectNode request(String reconciliation) {
         var node = json.createObjectNode();
@@ -438,5 +438,26 @@ class InvestigationApiTests extends PostgresTestSupport {
             var sanitized = client.send(invalid, HttpResponse.BodyHandlers.ofString());
             assertDoesNotThrow(() -> UUID.fromString(sanitized.headers().firstValue("X-Request-ID").orElseThrow()));
         }
+    }
+
+    @Test
+    void resolutionAndOutboxRollBackTogether() throws Exception {
+        String path = "/investigations/" + tree(post(request("OUTBOX-ROLLBACK"))).path("id").asText();
+        call("POST", path + "/assignment", "{\"assignee\":\"associate-1\"}");
+        call("POST", path + "/start", "{}");
+        jdbc.sql("ALTER TABLE resolution_outbox ADD CONSTRAINT reject_test_event CHECK (attempts < 0)").update();
+
+        try {
+            assertEquals(503, call("POST", path + "/resolution", "{\"resolution\":\"Confirmed\"}").statusCode());
+            assertEquals("IN_PROGRESS", tree(call("GET", path, null)).path("status").asText());
+            assertEquals(2, tree(call("GET", path + "/history", null)).size());
+            assertEquals(0, tree(call("GET", "/operations/outbox", null)).size());
+        } finally {
+            jdbc.sql("ALTER TABLE resolution_outbox DROP CONSTRAINT reject_test_event").update();
+        }
+
+        assertEquals(200, call("POST", path + "/resolution", "{\"resolution\":\"Confirmed\"}").statusCode());
+        assertEquals(1, tree(call("GET", "/operations/outbox", null)).size());
+        assertEquals(403, callAs("associate-1", "test-only-password", "GET", "/operations/outbox", null, false).statusCode());
     }
 }
