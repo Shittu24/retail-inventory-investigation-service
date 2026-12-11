@@ -276,3 +276,11 @@ Zipkin is at http://localhost:9411. It is a local learning tool, not an authenti
 Run `python scripts/container_smoke.py --observability` after building the image. It verifies structured logs, absence of the generated test passwords in logs, protected HTTP/pool metrics and arrival of real traces at Zipkin. Machine-readable results live under evidence/. Failed experiments are not presented as successful verification.
 
 Observability verification: 52 Maven tests passed, and the real-container observability acceptance checks passed. Evidence: evidence/observability.json.
+
+### Measured database tuning and load
+
+The SQL microbenchmark uses a disposable PostgreSQL 17 database, 200,000 synthetic investigations and deliberately skewed ownership: associate-1 owns the oldest 2,000 rows. It records seven warm executions before and after an index, including EXPLAIN ANALYZE BUFFERS plans. Median execution fell from 76.114 ms to 0.114 ms for that first-page query. V3 adds (assignee, created_at DESC, id DESC), matching the filter and sort. The tradeoff is extra index storage and work on inserts/reassignments. This does not justify replication or partitioning for this project.
+
+Reproduce with `python scripts/database_benchmark.py`. This is a fixed-order local microbenchmark, not a universal speedup. API authentication, JSON handling, network delays and locking are outside the SQL execution measurement.
+
+`python scripts/load_benchmark.py` runs a separate disposable API/database stack. Each phase performs 48 searches and 12 creates, including CSRF acquisition for creates, with 1, 4 or 8 concurrent clients. Results report operations/second, median, p95 and errors in evidence/http-load.json. This is a small closed-loop test; it does not simulate millions of users, prove sustained capacity or identify a bottleneck solely from throughput. HTTP Basic repeats BCrypt verification on every request, which is separate from database query cost.
