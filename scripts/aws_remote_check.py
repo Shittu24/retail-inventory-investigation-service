@@ -11,7 +11,7 @@ import container_smoke as stack
 
 
 def cloud_compose(*arguments):
-    # Standard CPU credits intentionally cap cost; cold startup may be slower.
+    # Allow time for pulling images and starting several JVM processes.
     files = []
     for filename in stack.COMPOSE_FILES:
         files.extend(["--file", str(stack.ROOT / filename)])

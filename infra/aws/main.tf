@@ -120,14 +120,13 @@ resource "aws_iam_instance_profile" "host" {
 
 resource "aws_instance" "demo" {
   ami                                  = data.aws_ssm_parameter.ami.value
-  instance_type                        = "t3.medium"
+  instance_type                        = "m7i.large"
   subnet_id                            = aws_subnet.demo.id
   vpc_security_group_ids               = [aws_security_group.demo.id]
   iam_instance_profile                 = aws_iam_instance_profile.host.name
   instance_initiated_shutdown_behavior = "terminate"
   user_data                            = file("${path.module}/bootstrap.sh")
   user_data_replace_on_change          = true
-  credit_specification { cpu_credits = "standard" }
   metadata_options {
     http_tokens                 = "required"
     http_put_response_hop_limit = 1

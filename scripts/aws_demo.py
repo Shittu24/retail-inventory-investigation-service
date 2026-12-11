@@ -40,7 +40,19 @@ def run(args, *, data=None, timeout=1200, environment=None):
 
 
 def aws(*args):
-    return json.loads(run(["aws", *args, "--region", REGION, "--output", "json"]))
+    # Retrying an observation is safe. Do not automatically replay mutations.
+    read_only = len(args) > 1 and args[1].startswith(("get-", "describe-", "list-"))
+    for attempt in range(3):
+        try:
+            return json.loads(run(["aws", *args, "--region", REGION, "--output", "json"]))
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            transient = isinstance(error, subprocess.TimeoutExpired) or any(
+                marker in str(error).lower() for marker in
+                ["read timeout", "connect timeout", "endpoint url", "throttl", "invocationdoesnotexist"])
+            if not read_only or not transient or attempt == 2:
+                raise
+            print("Retrying a transient AWS status request", flush=True)
+            time.sleep(3 * (attempt + 1))
 
 
 def terraform(*args):
