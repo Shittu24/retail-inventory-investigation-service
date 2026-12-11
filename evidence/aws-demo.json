@@ -1,0 +1,27 @@
+{
+  "project": "retail-demo-c24f9bf748",
+  "region": "us-east-1",
+  "started_at": "2026-12-11T16:33:40.734549+00:00",
+  "acceptance": {
+    "authentication": true,
+    "ownership": true,
+    "two_api_instances": true,
+    "workflow_and_preserved_variance": true,
+    "notification_receipt": true,
+    "prometheus_metrics": true,
+    "external_messages_sent": 0
+  },
+  "terraform_destroyed": true,
+  "parameter_deleted": true,
+  "instance_id": "i-05e8ec19c887922b3",
+  "image_digest": "sha256:4c5fe422ffb356fbc2b41593f86030608bf582b173d0682dc3e7f8602f3f0daf",
+  "finished_at": "2026-12-11T16:36:57.079842+00:00",
+  "independent_cleanup_check": {
+    "all_demo_instances_terminated": true,
+    "demo_vpcs_absent": true,
+    "demo_repositories_absent": true,
+    "runtime_parameters_absent": true,
+    "terraform_state_empty": true,
+    "attempts_checked": 4
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "project": "retail-demo-b24a8aa22d",
+  "region": "us-east-1",
+  "started_at": "2026-12-11T14:38:58.964309+00:00",
+  "acceptance": null,
+  "terraform_destroyed": true,
+  "parameter_deleted": true,
+  "instance_id": "i-0fec57b14441f135d",
+  "image_digest": "sha256:4c5fe422ffb356fbc2b41593f86030608bf582b173d0682dc3e7f8602f3f0daf",
+  "finished_at": "2026-12-11T16:18:54.152493+00:00",
+  "outcome": "Cloud startup exposed root-owned RabbitMQ cookie; after repair, acceptance rejected a sourceRunId containing slashes. Credential expiry initially prevented cleanup; refreshed credentials completed deletion."
+}
