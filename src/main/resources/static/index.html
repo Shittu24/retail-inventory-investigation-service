@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stockroom · Investigation desk</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <section id="login-view" class="welcome">
+      <div class="welcome-story">
+        <a class="brand" href="/" aria-label="Stockroom home"
+          ><img src="/favicon.svg" alt="" />Stockroom<span
+            >INVESTIGATION DESK</span
+          ></a
+        >
+        <div class="welcome-copy">
+          <p class="eyebrow">FROM DISCREPANCY TO RESOLUTION</p>
+          <h1>Every count<br />has a story.</h1>
+          <p>
+            Keep the evidence. Assign the follow-up.<br />Bring every
+            investigation to a clear conclusion.
+          </p>
+          <div class="count-illustration" aria-hidden="true">
+            <div>EXPECTED<strong>92</strong></div>
+            <span>→</span>
+            <div>COUNTED<strong>89</strong></div>
+            <div class="variance-tile">VARIANCE<strong>−3</strong></div>
+          </div>
+          <p class="illustration-caption">
+            An example discrepancy. A starting point for investigation, not a
+            conclusion about its cause.
+          </p>
+        </div>
+        <small
+          >Independent retail portfolio project · Synthetic demonstration</small
+        >
+      </div>
+      <div class="welcome-form">
+        <div class="login-card">
+          <p class="eyebrow">YOUR WORKSPACE</p>
+          <h2>Welcome to the desk.</h2>
+          <p class="muted">Sign in with a configured project account.</p>
+          <form id="login-form">
+            <label
+              >Username<input
+                name="username"
+                autocomplete="username"
+                required
+                placeholder="manager-1"
+            /></label>
+            <label
+              >Password<input
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                required
+            /></label>
+            <p id="login-error" class="error" role="alert" hidden></p>
+            <button class="primary wide" type="submit">
+              Open workspace <span aria-hidden="true">→</span>
+            </button>
+          </form>
+          <div class="login-note">
+            <strong>Use your local account password</strong>
+            <p>
+              Accounts: manager-1, associate-1, associate-2. Use the passwords
+              configured when starting the application.
+            </p>
+            <p>
+              Sign-in lasts for this page only. Reloading the page requires
+              signing in again.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div id="workspace" class="shell" hidden>
+      <aside class="sidebar">
+        <a class="brand" href="/" aria-label="Stockroom home"
+          ><img src="/favicon.svg" alt="" />Stockroom<span
+            >INVESTIGATION DESK</span
+          ></a
+        >
+        <p class="nav-label">WORKSPACE</p>
+        <nav aria-label="Main navigation">
+          <button
+            id="nav-investigations"
+            class="nav-item active"
+            aria-current="page"
+          >
+            <span aria-hidden="true">▤</span>Investigations</button
+          ><button id="nav-notifications" class="nav-item" hidden>
+            <span aria-hidden="true">◉</span>Notification activity
+          </button>
+        </nav>
+        <div class="sidebar-bottom">
+          <span class="environment"><i></i>Local workspace</span>
+          <p>Evidence first.<br />Accountability throughout.</p>
+          <small>Portfolio demonstration</small>
+        </div>
+      </aside>
+      <div class="main-shell">
+        <header class="topbar">
+          <span id="breadcrumb">Workspace / Investigations</span>
+          <div class="account">
+            <span id="account-name"></span
+            ><span id="account-role" class="role"></span
+            ><button id="sign-out" class="text-button">Sign out</button>
+          </div>
+        </header>
+        <main id="main-content">
+          <div
+            id="notice"
+            class="notice"
+            role="status"
+            aria-live="polite"
+            hidden
+          ></div>
+          <section id="investigations-view">
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">INVENTORY OPERATIONS</p>
+                <h1>Investigation workspace</h1>
+                <p id="scope-note" class="muted">
+                  Turn count differences into documented follow-up.
+                </p>
+              </div>
+              <button id="new-investigation" class="primary" hidden>
+                <span aria-hidden="true">＋</span> New investigation
+              </button>
+            </div>
+            <div class="metrics" aria-label="Counts on the current page">
+              <div>
+                <span>On this page</span><strong id="metric-total">—</strong>
+              </div>
+              <div>
+                <span><i class="dot open"></i>Open</span
+                ><strong id="metric-open">—</strong>
+              </div>
+              <div>
+                <span><i class="dot progress"></i>In progress</span
+                ><strong id="metric-progress">—</strong>
+              </div>
+              <div>
+                <span><i class="dot resolved"></i>Resolved</span
+                ><strong id="metric-resolved">—</strong>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-heading">
+                <div>
+                  <h2>Your investigation queue</h2>
+                  <p class="muted">
+                    Newest first · Counts above reflect this page, not the full
+                    inventory.
+                  </p>
+                </div>
+                <button id="refresh-list" class="secondary">Refresh</button>
+              </div>
+              <form id="filters" class="filters">
+                <label
+                  >Store<input
+                    name="storeId"
+                    placeholder="All stores"
+                    maxlength="64"
+                    pattern="[A-Za-z0-9_-]+" /></label
+                ><label
+                  >Product / SKU<input
+                    name="sku"
+                    placeholder="All products"
+                    maxlength="64"
+                    pattern="[A-Za-z0-9_-]+" /></label
+                ><label
+                  >Status<select name="status">
+                    <option value="">All statuses</option>
+                    <option value="OPEN">Open</option>
+                    <option value="IN_PROGRESS">In progress</option>
+                    <option value="RESOLVED">Resolved</option>
+                  </select></label
+                ><button class="secondary" type="submit">Apply filters</button
+                ><button id="reset-filters" class="text-button" type="button">
+                  Reset
+                </button>
+              </form>
+              <p id="list-message" class="empty-state" role="status">
+                Loading investigations…
+              </p>
+              <div class="table-wrap">
+                <table id="investigation-table" hidden>
+                  <caption class="sr-only">
+                    Investigations visible to your account
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th>Product / store</th>
+                      <th>Status</th>
+                      <th>Priority</th>
+                      <th>Variance</th>
+                      <th>Assigned to</th>
+                      <th>Created</th>
+                      <th><span class="sr-only">Open details</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="investigation-rows"></tbody>
+                </table>
+              </div>
+              <div class="pagination">
+                <span id="page-label">Page 1</span>
+                <div>
+                  <button id="previous-page" class="secondary" disabled>
+                    ← Previous</button
+                  ><button id="next-page" class="secondary" disabled>
+                    Next →
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section id="notifications-view" hidden>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">ASYNCHRONOUS FOLLOW-UP</p>
+                <h1>Notification activity</h1>
+                <p class="muted">
+                  Broker confirmation and worker completion are different
+                  milestones.
+                </p>
+              </div>
+              <button id="refresh-notifications" class="secondary">
+                Refresh activity
+              </button>
+            </div>
+            <p class="info-note">
+              This demo records notification receipts. It does not send email or
+              SMS. Each list shows the latest 50 records.
+            </p>
+            <p id="notification-message" class="empty-state" role="status"></p>
+            <div class="panel">
+              <div class="panel-heading">
+                <h2>Publication events</h2>
+                <span class="subtle-tag">OUTBOX</span>
+              </div>
+              <div id="outbox-list" class="activity-list"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-heading">
+                <h2>Completed worker receipts</h2>
+                <span class="subtle-tag">WORKER</span>
+              </div>
+              <div id="receipt-list" class="activity-list"></div>
+            </div>
+          </section>
+        </main>
+        <footer>
+          Stockroom · Inventory investigation service
+          <span>Original evidence stays intact.</span>
+        </footer>
+      </div>
+    </div>
+
+    <dialog id="create-dialog" class="create-dialog">
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow">CAPTURE THE EVIDENCE</p>
+          <h2>New investigation</h2>
+        </div>
+        <button
+          class="close-button"
+          data-close="create-dialog"
+          aria-label="Close new investigation"
+        >
+          ×
+        </button>
+      </div>
+      <form id="create-form">
+        <p class="muted">
+          Record the expected balance before reconciliation and the physical
+          count. An investigation does not adjust stock.
+        </p>
+        <button id="fill-sample" type="button" class="text-button">
+          Fill sample values for a local test
+        </button>
+        <div class="form-grid">
+          <label
+            >Store ID<input
+              name="storeId"
+              required
+              maxlength="64"
+              pattern="[A-Za-z0-9_-]+"
+              placeholder="ST-0001" /></label
+          ><label
+            >Product / SKU<input
+              name="sku"
+              required
+              maxlength="64"
+              pattern="[A-Za-z0-9_-]+"
+              placeholder="SKU-00001" /></label
+          ><label
+            >Expected quantity<input
+              name="expectedQuantity"
+              type="number"
+              min="0"
+              max="1000000000"
+              step="1"
+              required /></label
+          ><label
+            >Counted quantity<input
+              name="countedQuantity"
+              type="number"
+              min="0"
+              max="1000000000"
+              step="1"
+              required
+          /></label>
+        </div>
+        <p id="variance-preview" class="variance-preview" aria-live="polite">
+          Enter both counts to preview the variance.
+        </p>
+        <div class="form-grid">
+          <label
+            >Priority<select name="priority">
+              <option value="LOW">Low</option>
+              <option value="MEDIUM" selected>Medium</option>
+              <option value="HIGH">High</option>
+            </select></label
+          ><label
+            >Observed at (your local time)<input
+              name="observedAt"
+              type="datetime-local"
+              required
+          /></label>
+        </div>
+        <label
+          >Description<textarea
+            name="description"
+            rows="3"
+            maxlength="2000"
+            required
+            placeholder="What did the count show? Avoid assuming a cause."
+          ></textarea>
+        </label>
+        <fieldset>
+          <legend>Source reference</legend>
+          <p class="muted">
+            Together these identify one count. Letters, numbers, underscores and
+            hyphens only.
+          </p>
+          <div class="form-grid">
+            <label
+              >Source system<input
+                name="sourceSystem"
+                required
+                maxlength="64"
+                pattern="[A-Za-z0-9_-]+" /></label
+            ><label
+              >Source run ID<input
+                name="sourceRunId"
+                required
+                maxlength="100"
+                pattern="[A-Za-z0-9_-]+" /></label
+            ><label
+              >Reconciliation ID<input
+                name="reconciliationId"
+                required
+                maxlength="100"
+                pattern="[A-Za-z0-9_-]+"
+            /></label>
+          </div>
+        </fieldset>
+        <p id="create-error" class="error" role="alert" hidden></p>
+        <div class="form-actions">
+          <button type="button" class="secondary" data-close="create-dialog">
+            Cancel</button
+          ><button class="primary" type="submit">Create investigation</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="detail-dialog" class="detail-dialog">
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow">INVESTIGATION RECORD</p>
+          <h2 id="detail-title">Investigation</h2>
+        </div>
+        <button
+          class="close-button"
+          data-close="detail-dialog"
+          aria-label="Close investigation details"
+        >
+          ×
+        </button>
+      </div>
+      <p id="detail-error" class="error" role="alert" hidden></p>
+      <div id="detail-content" hidden>
+        <div class="detail-meta">
+          <span id="detail-status" class="badge"></span
+          ><span id="detail-priority" class="subtle-tag"></span
+          ><button id="refresh-detail" class="text-button">
+            Refresh record
+          </button>
+        </div>
+        <div class="evidence-counts">
+          <div><span>Expected</span><strong id="detail-expected"></strong></div>
+          <div><span>Counted</span><strong id="detail-counted"></strong></div>
+          <div><span>Variance</span><strong id="detail-variance"></strong></div>
+        </div>
+        <p id="detail-description" class="preserve-text"></p>
+        <dl id="detail-facts" class="facts"></dl>
+        <section id="resolution-section" class="resolution-note" hidden>
+          <h3>Resolution</h3>
+          <p id="detail-resolution" class="preserve-text"></p>
+          <small>Record closed. Original count evidence is preserved.</small>
+        </section>
+        <section id="workflow-section">
+          <h3>Next action</h3>
+          <form id="assignment-form" class="inline-form" hidden>
+            <label
+              >Assign to an associate<input
+                name="assignee"
+                list="associate-options"
+                required
+                pattern="[A-Za-z0-9_-]{1,64}"
+                placeholder="associate-1" /></label
+            ><datalist id="associate-options">
+              <option value="associate-1"></option>
+              <option value="associate-2"></option></datalist
+            ><button type="submit" class="secondary">Assign</button>
+          </form>
+          <p id="start-hint" class="muted"></p>
+          <button id="start-investigation" class="primary" hidden>
+            Start investigation
+          </button>
+          <form id="comment-form">
+            <label
+              >Add a note<textarea
+                name="text"
+                rows="2"
+                maxlength="2000"
+                required
+                placeholder="Document what you checked…"
+              ></textarea></label
+            ><button type="submit" class="secondary">Add note</button>
+          </form>
+          <form id="resolution-form" hidden>
+            <label
+              >Resolution summary<textarea
+                name="resolution"
+                rows="3"
+                maxlength="2000"
+                required
+                placeholder="Summarize the outcome. Resolving closes this record."
+              ></textarea></label
+            ><button type="submit" class="primary">
+              Resolve investigation
+            </button>
+          </form>
+        </section>
+        <section class="history-section">
+          <h3>Activity history</h3>
+          <p class="muted">Who changed the workflow, and when.</p>
+          <ol id="history-list" class="timeline"></ol>
+          <button id="more-history" class="secondary" hidden>
+            Load earlier-page continuation
+          </button>
+        </section>
+      </div>
+    </dialog>
+  </body>
+</html>

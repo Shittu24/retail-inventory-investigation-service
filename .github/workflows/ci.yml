@@ -36,3 +36,9 @@ jobs:
         run: python3 scripts/messaging_smoke.py
       - name: Verify cloud acceptance scenario locally
         run: python3 scripts/aws_remote_check.py --local
+      - name: Install browser acceptance tools
+        run: |
+          python3 -m pip install -r requirements-browser.txt
+          python3 -m playwright install --with-deps chromium
+      - name: Verify browser workflow and permissions
+        run: python3 scripts/browser_smoke.py
