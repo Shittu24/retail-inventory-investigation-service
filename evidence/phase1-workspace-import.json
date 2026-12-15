@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "source_system": "phase1-reconciliation",
+  "dataset_id": "phase1-20260101-20260121-v1",
+  "dataset_identity_kind": "operator-supplied; not an original pipeline run ID",
+  "source_schema": "workspace.walmart_inventory_dev_gold",
+  "source_offset_assumption": "+00:00",
+  "priority_policy": "operator-selected constant: MEDIUM",
+  "manifest_sha256": "7e773ab50c7f3dba09a2cf4e174065abef06ccc96a4b2c6dd26bef22fe9f7a4b",
+  "reconciliation_sha256": "278f7b0588ad79d6f549b0d7b49c4d2cb8d330a146b418389f9f2d74cf057c65",
+  "counts_sha256": "bba794ba64b17af113619fdb62f3344a06670d05dc4663b73b1aa8de3ffb00d2",
+  "raw_count_files": [
+    {
+      "file": "count_date=2026-01-01\\physical_count.csv",
+      "sha256": "e5e68f5a74401fd8c00bc2354e0a94829dc2ad1ad22e4a9b86fea5332131288f"
+    },
+    {
+      "file": "count_date=2026-01-02\\physical_count.csv",
+      "sha256": "6986bfad127284a38093d06e2369d9cb2e4cf1e9d7309425f8096d592721e544"
+    },
+    {
+      "file": "count_date=2026-01-03\\physical_count.csv",
+      "sha256": "d2a62e1d8c32c945b141d4294ba24fc2c64f3ee3968cc42b65d27eb5db80073b"
+    },
+    {
+      "file": "count_date=2026-01-04\\physical_count.csv",
+      "sha256": "edf87771b68410218dca4c5269cf4c0dc73ec61fbff98811859a34203decd63e"
+    },
+    {
+      "file": "count_date=2026-01-05\\physical_count.csv",
+      "sha256": "2f210c694d31923236887251458814a34490ad279e4d8071a53cc82b3a36bd19"
+    },
+    {
+      "file": "count_date=2026-01-06\\physical_count.csv",
+      "sha256": "711aa16e1c76aa2c3be467b33b87217409ac8ac16c81de824ec0612d38011198"
+    },
+    {
+      "file": "count_date=2026-01-07\\physical_count.csv",
+      "sha256": "46a87d4beaaad902e19c45ac6f70f6f57553b7f2e0b5c86b312af3e2411a3426"
+    },
+    {
+      "file": "count_date=2026-01-08\\physical_count.csv",
+      "sha256": "487854b01733ddc7b926761218149cd195fc1d0f5d61c4ab2689c155c60503f1"
+    },
+    {
+      "file": "count_date=2026-01-09\\physical_count.csv",
+      "sha256": "161bd9143ba9068b6e03a4d10f0f54f7cc299a1bc1066c66af934353260e93ad"
+    },
+    {
+      "file": "count_date=2026-01-10\\physical_count.csv",
+      "sha256": "b0204eba73a7b2cda8829a3e723e630eda9475540279ecf21b6adb34467534b7"
+    },
+    {
+      "file": "count_date=2026-01-11\\physical_count.csv",
+      "sha256": "f8e8b34f448cf1dafe73373ed4c118392706a4b434337d56e84db09996a57418"
+    },
+    {
+      "file": "count_date=2026-01-12\\physical_count.csv",
+      "sha256": "53d4ce81a9727a7773145b80b0b4b24335afcf116765b5b0c4a7236571fbe75c"
+    },
+    {
+      "file": "count_date=2026-01-13\\physical_count.csv",
+      "sha256": "283553196ee13f4c906e726ec0ce342be640c9f8f9fa23ba3c293c135c2cf8af"
+    },
+    {
+      "file": "count_date=2026-01-14\\physical_count.csv",
+      "sha256": "31b26b91789895f446d26e8c1693433812ad131b7c7faaf58853f0a2d7ce79f5"
+    },
+    {
+      "file": "count_date=2026-01-15\\physical_count.csv",
+      "sha256": "8e0c34e9b1f5ba63e3e2abb15ffdf3e0fa90c005c64106220f5cba1e913fd2ca"
+    },
+    {
+      "file": "count_date=2026-01-16\\physical_count.csv",
+      "sha256": "fc52d834f78887b17ce11d1c86e47da6381ff3899143d677d3db02d94923a932"
+    },
+    {
+      "file": "count_date=2026-01-17\\physical_count.csv",
+      "sha256": "8654c987de0d50b942db40871c1ba4a5d8cb2fdd0b5b3b231b4192ddff348fca"
+    },
+    {
+      "file": "count_date=2026-01-18\\physical_count.csv",
+      "sha256": "f892d5566a85b226896a799ed2ea113848fdd2728ff3d123e1e887e558b8d0f1"
+    },
+    {
+      "file": "count_date=2026-01-19\\physical_count.csv",
+      "sha256": "9b372aa9b9da686d5cfe3e2e775b0423269ecdbf917cff86a19a9054419006ee"
+    },
+    {
+      "file": "count_date=2026-01-20\\physical_count.csv",
+      "sha256": "0e548443a13fe7d4f1118e6cfe8bdfd1347661313965ed9d4d20dd804e9d7491"
+    },
+    {
+      "file": "count_date=2026-01-21\\physical_count.csv",
+      "sha256": "715061f9c08e20f47a844e880f76249536aae1d2d3bf66ea77810bd2b8fe0652"
+    }
+  ],
+  "source_rows": 10178,
+  "skipped_nonshortages": 7839,
+  "excluded_by_limit": 2336,
+  "records": [
+    {
+      "reconciliation_id": "CNT-00000036",
+      "status": "created",
+      "payload": {
+        "sourceSystem": "phase1-reconciliation",
+        "sourceRunId": "phase1-20260101-20260121-v1",
+        "reconciliationId": "CNT-00000036",
+        "storeId": "ST-0002",
+        "sku": "SKU-00062",
+        "expectedQuantity": 73,
+        "countedQuantity": 67,
+        "observedAt": "2026-01-01T22:44:35+00:00",
+        "priority": "MEDIUM",
+        "description": "Imported Phase 1 observed shortage: 6 units. Expected before correction = baseline 78 - recorded sales 5 = 73. Original count: 67. Cause is not determined. Dataset identity is operator-supplied; naive simulation timestamps use +00:00. Priority is an import setting, not a model prediction."
+      },
+      "http_status": 201,
+      "investigation_id": "06b10389-3ca9-401f-9178-38858e8275ab"
+    },
+    {
+      "reconciliation_id": "CNT-00000038",
+      "status": "created",
+      "payload": {
+        "sourceSystem": "phase1-reconciliation",
+        "sourceRunId": "phase1-20260101-20260121-v1",
+        "reconciliationId": "CNT-00000038",
+        "storeId": "ST-0002",
+        "sku": "SKU-00083",
+        "expectedQuantity": 149,
+        "countedQuantity": 147,
+        "observedAt": "2026-01-01T22:06:29+00:00",
+        "priority": "MEDIUM",
+        "description": "Imported Phase 1 observed shortage: 2 units. Expected before correction = baseline 154 - recorded sales 5 = 149. Original count: 147. Cause is not determined. Dataset identity is operator-supplied; naive simulation timestamps use +00:00. Priority is an import setting, not a model prediction."
+      },
+      "http_status": 201,
+      "investigation_id": "6c064ec7-f697-45c0-8190-87295524fb62"
+    },
+    {
+      "reconciliation_id": "CNT-00000050",
+      "status": "created",
+      "payload": {
+        "sourceSystem": "phase1-reconciliation",
+        "sourceRunId": "phase1-20260101-20260121-v1",
+        "reconciliationId": "CNT-00000050",
+        "storeId": "ST-0002",
+        "sku": "SKU-00178",
+        "expectedQuantity": 156,
+        "countedQuantity": 151,
+        "observedAt": "2026-01-01T23:20:37+00:00",
+        "priority": "MEDIUM",
+        "description": "Imported Phase 1 observed shortage: 5 units. Expected before correction = baseline 171 - recorded sales 15 = 156. Original count: 151. Cause is not determined. Dataset identity is operator-supplied; naive simulation timestamps use +00:00. Priority is an import setting, not a model prediction."
+      },
+      "http_status": 201,
+      "investigation_id": "aa25a3a4-c3cd-4616-bfca-4f0db80a6a95"
+    }
+  ],
+  "status": "completed",
+  "mode": "apply",
+  "counts": {
+    "created": 3
+  },
+  "updated_at_utc": "2026-12-14T01:08:49.135514+00:00"
+}

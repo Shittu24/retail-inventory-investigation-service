@@ -25,9 +25,47 @@ import static org.junit.jupiter.api.Assertions.*;
 class InvestigationApiTests extends PostgresTestSupport {
     @LocalServerPort int port;
     @Autowired JdbcClient jdbc;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.ibrahimshittu.inventory.investigation.AiBriefingProvider aiProvider;
     private final JsonMapper json = JsonMapper.builder().build();
 
     @BeforeEach void clearInvestigations() { jdbc.sql("DELETE FROM notification_receipts").update(); jdbc.sql("DELETE FROM resolution_outbox").update(); jdbc.sql("DELETE FROM investigation_events").update(); jdbc.sql("DELETE FROM investigations").update(); }
+
+    @Test void aiBriefingIsManagerOnlyAndCsrfProtected() throws Exception {
+        String path = "/investigations/" + tree(post(request("ai-security"))).path("id").asText() + "/ai-briefing";
+        assertEquals(403, callAs("associate-1", "test-only-password", "POST", path, "{}", true).statusCode());
+        assertEquals(403, callAs("manager-1", "test-only-password", "POST", path, "{}", false).statusCode());
+        org.mockito.Mockito.verifyNoInteractions(aiProvider);
+        assertEquals(503, call("POST", path, "{}").statusCode());
+    }
+
+    @Test void aiBriefingPreservesEvidenceAndUsesSharedThrottle() throws Exception {
+        org.mockito.Mockito.when(aiProvider.configured()).thenReturn(true);
+        org.mockito.Mockito.when(aiProvider.selectChecks(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyMap()))
+                .thenReturn(java.util.List.of("RECOUNT"));
+        jdbc.sql("UPDATE ai_request_gate SET last_request = '-infinity'").update();
+        String path = "/investigations/" + tree(post(request("ai-success"))).path("id").asText();
+        String before = call("GET", path, null).body();
+        var result = call("POST", path + "/ai-briefing", "{}");
+        assertEquals(200, result.statusCode(), result.body());
+        assertEquals("AI_ASSISTED_DRAFT", tree(result).path("status").asText());
+        assertTrue(result.body().contains("Missing risk is not LOW"));
+        assertEquals("COUNT", tree(result).at("/suggestedChecks/0/references/0").asText());
+        assertEquals(429, call("POST", path + "/ai-briefing", "{}").statusCode());
+        assertEquals(before, call("GET", path, null).body());
+        assertEquals("[]", call("GET", path + "/history", null).body());
+    }
+
+    @Test void providerFailureDoesNotModifyInvestigation() throws Exception {
+        org.mockito.Mockito.when(aiProvider.configured()).thenReturn(true);
+        org.mockito.Mockito.when(aiProvider.selectChecks(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyMap()))
+                .thenThrow(new com.ibrahimshittu.inventory.investigation.AiBriefingProvider.UnavailableException());
+        jdbc.sql("UPDATE ai_request_gate SET last_request = '-infinity'").update();
+        String path = "/investigations/" + tree(post(request("ai-failure"))).path("id").asText();
+        String before = call("GET", path, null).body();
+        assertEquals(503, call("POST", path + "/ai-briefing", "{}").statusCode());
+        assertEquals(before, call("GET", path, null).body());
+    }
 
     private ObjectNode request(String reconciliation) {
         var node = json.createObjectNode();
@@ -83,6 +121,130 @@ class InvestigationApiTests extends PostgresTestSupport {
         return call("POST", "/investigations", body.toString());
     }
     private JsonNode tree(HttpResponse<String> response) { return json.readTree(response.body()); }
+
+    private String analyticsParent() throws Exception {
+        return analyticsParent("2027-01-27T22:00:00Z");
+    }
+
+    private String analyticsParent(String observedAt) throws Exception {
+        var evidence = request("phase2-" + UUID.randomUUID());
+        evidence.put("sourceSystem", "phase2-reconciliation");
+        evidence.put("sourceRunId", "shrink-392d-seed42-v1");
+        evidence.put("observedAt", observedAt);
+        return "/investigations/" + tree(post(evidence)).path("id").asText();
+    }
+
+    private ObjectNode context(String asOf) {
+        var origin = java.time.LocalDate.parse(asOf);
+        var node = json.createObjectNode();
+        node.put("runId", "shrink-392d-seed42-v1");
+        node.put("storeId", "ST-0001"); node.put("sku", "SKU-00001");
+        node.put("asOf", asOf); node.put("trainingLabelsEnd", "2026-12-02");
+        node.put("historySha256", "a".repeat(64)); node.put("artifactSha256", "b".repeat(64));
+        var risk = node.putObject("risk");
+        risk.put("coverage", "AVAILABLE"); risk.put("completedCountsLast28Days", 2);
+        risk.put("modelSha256", "c".repeat(64));
+        risk.put("targetStart", origin.plusDays(1).toString());
+        risk.put("targetEnd", origin.plusDays(28).toString());
+        risk.put("riskClass", "HIGH"); risk.put("pLow", 0.1); risk.put("pMedium", 0.2); risk.put("pHigh", 0.7);
+        var forecast = node.putObject("forecast");
+        forecast.put("coverage", "AVAILABLE"); forecast.put("modelSha256", "d".repeat(64));
+        var days = forecast.putArray("days");
+        for (int horizon = 1; horizon <= 14; horizon++) {
+            var day = days.addObject(); day.put("horizon", horizon);
+            day.put("targetDate", origin.plusDays(horizon).toString()); day.put("predictedUnits", 3.25);
+        }
+        return node;
+    }
+
+    @Test void contextIsSeparateImmutableAndIdempotent() throws Exception {
+        String parent = analyticsParent(), endpoint = parent + "/analytics-context";
+        var original = tree(call("GET", parent, null));
+        var body = context("2027-01-27");
+        assertEquals(201, call("POST", endpoint, body.toString()).statusCode());
+        assertEquals(200, call("POST", endpoint, body.toString()).statusCode());
+        body.put("artifactSha256", "e".repeat(64));
+        assertEquals(409, call("POST", endpoint, body.toString()).statusCode());
+        assertEquals(original, tree(call("GET", parent, null)));
+        var view = tree(call("GET", endpoint, null));
+        assertEquals("manager-1", view.path("snapshot").path("attachedBy").asText());
+        assertEquals("b".repeat(64), view.path("snapshot").path("data").path("artifactSha256").asText());
+    }
+
+    @Test void contextRejectsUnrelatedRunPositionAndPhase1() throws Exception {
+        String parent = analyticsParent();
+        for (String field : java.util.List.of("runId", "storeId", "sku")) {
+            var body = context("2027-01-27"); body.put(field, "OTHER");
+            assertEquals(400, call("POST", parent + "/analytics-context", body.toString()).statusCode());
+        }
+        String phase1 = "/investigations/" + tree(post(request("phase1"))).path("id").asText();
+        assertEquals(400, call("POST", phase1 + "/analytics-context", context("2027-01-27").toString()).statusCode());
+        assertEquals("UNAVAILABLE", tree(call("GET", phase1 + "/analytics-context", null)).path("status").asText());
+    }
+
+    @Test void contextRequiresManagerCsrfAndReadOwnership() throws Exception {
+        String parent = analyticsParent(), endpoint = parent + "/analytics-context";
+        var body = context("2027-01-27").toString();
+        assertEquals(403, callAs("manager-1", "test-only-password", "POST", endpoint, body, false).statusCode());
+        call("POST", parent + "/assignment", "{\"assignee\":\"associate-1\"}");
+        assertEquals(403, callAs("associate-1", "test-only-password", "POST", endpoint, body, true).statusCode());
+        assertEquals(201, call("POST", endpoint, body).statusCode());
+        assertEquals(200, callAs("associate-1", "test-only-password", "GET", endpoint, null, true).statusCode());
+        assertEquals(403, callAs("associate-2", "test-only-password", "GET", endpoint, null, true).statusCode());
+        assertEquals(401, callAs(null, "", "GET", endpoint, null, false).statusCode());
+    }
+
+    @Test void contextNeverTurnsNoCountCoverageIntoLowRisk() throws Exception {
+        String endpoint = analyticsParent("2026-12-20T22:00:00Z") + "/analytics-context";
+        var body = context("2027-01-27"); var risk = (ObjectNode) body.path("risk");
+        risk.put("completedCountsLast28Days", 0);
+        assertEquals(400, call("POST", endpoint, body.toString()).statusCode());
+        risk.put("coverage", "UNKNOWN");
+        for (String key : java.util.List.of("riskClass", "pLow", "pMedium", "pHigh")) risk.putNull(key);
+        assertEquals(201, call("POST", endpoint, body.toString()).statusCode());
+        var view = tree(call("GET", endpoint, null));
+        assertEquals("UNKNOWN", view.path("riskFreshness").asText());
+        assertTrue(view.path("snapshot").path("data").path("risk").path("riskClass").isNull());
+    }
+
+    @Test void contextValidatesProbabilitiesAndCompleteForecastGrid() throws Exception {
+        String endpoint = analyticsParent() + "/analytics-context";
+        var body = context("2027-01-27");
+        ((ObjectNode) body.path("risk")).put("pLow", 0.8);
+        assertEquals(400, call("POST", endpoint, body.toString()).statusCode());
+        body = context("2027-01-27");
+        ((ObjectNode) body.path("risk")).put("riskClass", "LOW");
+        assertEquals(400, call("POST", endpoint, body.toString()).statusCode());
+        body = context("2027-01-27");
+        ((ObjectNode) body.path("forecast").path("days").get(1)).put("horizon", 1);
+        assertEquals(400, call("POST", endpoint, body.toString()).statusCode());
+        body = context("2027-01-27");
+        ((ObjectNode) body.path("forecast").path("days").get(0)).put("predictedUnits", -1);
+        assertEquals(400, call("POST", endpoint, body.toString()).statusCode());
+        body = context("2027-01-27");
+        ((ObjectNode) body.path("forecast")).putArray("days");
+        assertEquals(400, call("POST", endpoint, body.toString()).statusCode());
+        ((ObjectNode) body.path("forecast")).put("coverage", "UNAVAILABLE");
+        assertEquals(201, call("POST", endpoint, body.toString()).statusCode());
+        assertEquals("UNAVAILABLE", tree(call("GET", endpoint, null)).path("forecastFreshness").asText());
+    }
+
+    @Test void contextRespectsHistoricalAvailabilityAndExpiry() throws Exception {
+        String endpoint = analyticsParent() + "/analytics-context";
+        assertEquals(400, call("POST", endpoint, context("2027-01-26").toString()).statusCode());
+        var futureTraining = context("2027-01-27"); futureTraining.put("trainingLabelsEnd", "2027-02-01");
+        assertEquals(400, call("POST", endpoint, futureTraining.toString()).statusCode());
+        assertEquals(201, call("POST", endpoint, context("2027-01-27").toString()).statusCode());
+        assertEquals(201, call("POST", endpoint, context("2027-02-10").toString()).statusCode());
+        var past = tree(call("GET", endpoint + "?reviewDate=2027-01-26", null));
+        assertEquals("UNAVAILABLE_AT_REVIEW_DATE", past.path("status").asText());
+        assertTrue(past.path("snapshot").isNull());
+        var available = tree(call("GET", endpoint + "?reviewDate=2027-01-28", null));
+        assertEquals("2027-01-27", available.path("snapshot").path("data").path("asOf").asText());
+        var expired = tree(call("GET", endpoint + "?reviewDate=2027-03-20", null));
+        assertEquals("EXPIRED", expired.path("riskFreshness").asText());
+        assertEquals("EXPIRED", expired.path("forecastFreshness").asText());
+    }
 
     @Test void browserShellIsPublicButIdentityRequiresAuthentication() throws Exception {
         for (String path : java.util.List.of("/", "/index.html", "/styles.css", "/app.js", "/favicon.svg")) {

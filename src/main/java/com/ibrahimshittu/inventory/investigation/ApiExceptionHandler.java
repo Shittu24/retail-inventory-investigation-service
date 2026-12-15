@@ -18,6 +18,30 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 public class ApiExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+    @ExceptionHandler(AiBriefingProvider.UnavailableException.class)
+    ProblemDetail aiUnavailable() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+                "AI assistance is unavailable or not configured. Original evidence and workflow remain available.");
+    }
+
+    @ExceptionHandler(AiBriefingService.BusyException.class)
+    ProblemDetail aiBusy() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
+                "AI request limit reached. Wait at least ten seconds before trying again.");
+    }
+
+    @ExceptionHandler(AnalyticsContextService.InvalidContextException.class)
+    ProblemDetail invalidContext() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                "Prediction context must match the Phase 2 run, position, dates, coverage and prediction contract.");
+    }
+
+    @ExceptionHandler(AnalyticsContextService.ContextConflictException.class)
+    ProblemDetail conflictingContext() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "Different context already exists for this issue date. Existing evidence was not overwritten.");
+    }
+
     @ExceptionHandler(InvestigationService.NotFoundException.class)
     ProblemDetail notFound() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Investigation not found.");

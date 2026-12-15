@@ -10,7 +10,7 @@
 
 ## Problem, scope and architecture
 
-The original analytics project identifies inventory differences. This separate service handles the human follow-up: who owns a discrepancy, what was checked, and whether the investigation is complete. There is currently **no automatic connection to the original analytics pipeline**; a client submits the evidence through the API. The service neither changes inventory balances nor determines whether theft occurred. Priority is supplied by the caller, not predicted by a model.
+The original analytics project identifies inventory differences. This separate service handles the human follow-up: who owns a discrepancy, what was checked, and whether the investigation is complete. An explicit local batch importer now reads the Phase 1 Gold reconciliation export and original count files, validates their contract, and submits observed shortages through the API. It is manually invoked. A separate same-run Phase 2 adapter attaches frozen analytical context; automatic scheduling remains future work. The service neither changes inventory balances nor determines whether theft occurred. Priority is supplied by the caller, not predicted by a model.
 
 ```mermaid
 flowchart LR
@@ -141,3 +141,126 @@ Answer aloud before reading each suggested answer. Aim for 30–60 seconds: deci
 12. **What would you improve next?** For real users, prioritize identity management and HTTPS. For operational durability, add backups, restore tests and alerting. For scale, measure representative load before introducing managed HA, caching or more services. Integrate the analytics source through an explicit, versioned contract when needed.
 
 For networking, stop after the one-minute story and invite questions. For a technical interview, follow the interviewer into one decision rather than listing every tool. If you do not know an answer, state what is implemented, what you have not measured, and how you would investigate it.
+
+
+## Phase 1 evidence integration (December 13, 2026)
+
+The local importer is `scripts/import_phase1.py`. Start with the dry-run command
+in README.md. It validates all exported rows before selecting a sample; it does
+not contact Databricks or change source data. Expected quantity is the original
+baseline minus intervening sales, not the corrected post-count stock balance.
+
+The Gold export omits timestamps and pipeline run identity. Timestamps come from
+original count CSVs only after count-ID, store/SKU, status, date and counted-quantity
+checks. The dataset namespace is operator-supplied and must stay stable on reruns.
+Naive simulation times require an explicit offset; the demonstrated dataset uses
++00:00 as a declared interpretation, not verified real-world timezone information.
+
+Only observed shortages are imported. MEDIUM is the default operational priority,
+not a model prediction. A new Source evidence panel shows provenance and original
+count identity. The API still enforces permissions, uniqueness and workflow rules.
+
+Every request uses Basic authentication and a fresh CSRF token. A report is
+checkpointed around each write. A duplicate reference receives 409 and is not
+updated; that response does not establish payload equality. A lost response or
+server failure may follow a commit, so the importer stops without automatic POST
+retry. Inspect the report, then rerun using the same dataset identity and a new
+report path. Manifest hashes protect consistency, not authenticity against a
+malicious producer. No real email is sent.
+
+The existing Phase 2 batches use `shrink-392d-seed42-v1` at 2027-01-27. They are not
+attached to the January 2026 Phase 1 dataset just because SKU/store identifiers
+match. The next deliverable implemented this boundary using matching Phase 2 counts and
+predictions from the same simulation; it does not attach them to Phase 1 cases.
+Operational priority remains separate from model risk.
+
+Interview question: Why import through the API instead of inserting database rows?
+Answer: The same validation, authorization, duplicate protection and audit workflow
+must apply to imported evidence and manual input.
+
+Interview question: Why not invent midnight timestamps from the dashboard date?
+Answer: That loses the original observation time. We match the original count
+records and document the timezone assumption instead.
+
+Verification for this deliverable is recorded in `evidence/phase1-import-acceptance.json`;
+the full dataset preview is `evidence/phase1-import-dry-run.json`. Historical Java,
+performance and AWS results above remain separate from these local checks.
+
+
+## Phase 2 enrichment (December 14, 2026)
+
+The browser can now show a stored 28-day shortage-risk prediction and 14 daily
+fulfilled-sales forecasts beside an observed Phase 2 count. The adapter reads
+validated local artifacts, never model pickle/joblib execution. It validates
+4,500 risk records and 63,000 forecast days, checks the exact source-history hash,
+and imports three same-run shortage examples by default.
+
+The main design decision is temporal and dataset compatibility. Phase 1 counts
+are a different synthetic experiment. They stay without Phase 2 context. New
+Phase 2 cases preserve expected = baseline + receipts - sales, original count and
+variance. Predictions issued at the end of that simulation day describe future
+target windows; they did not predict the count already observed that day.
+
+POST analytics-context is manager-only with CSRF. GET follows live ownership
+checks. The V6 table stores immutable issue-date snapshots, actor and attachment
+time. Identical repeats return 200; changed payloads at the same date return 409.
+This provides a narrower idempotent contract than the parent creation endpoint.
+
+The review-date control defaults to the snapshot's simulation date. Historical
+queries select the latest snapshot issued by that day and omit future snapshots.
+Risk expires after 28 days; forecasts after 14. Missing context stays unavailable.
+A no-count prior 28-day window produces UNKNOWN in this integration's display
+policy, not a LOW training label; probabilities are withheld. The imported count
+itself rules out a contradictory zero-count claim when inside that window.
+
+The importer checkpoints parent creation separately from context attachment.
+There is no distributed transaction between those requests. After a partial
+failure, a rerun verifies the existing parent's source/count/time identity before
+reusing it. It never automatically retries an uncertain POST or overwrites a
+conflicting snapshot. The original evidence remains accessible if the optional
+context read fails.
+
+Interview answer: I made model output useful without treating it as fact. I
+preserved count evidence, checked dataset/time provenance, displayed model
+versions and coverage, and separated model risk from operational priority. I
+also tested missing context, expired snapshots, future-data exclusion, failed
+reads, permission checks and duplicate-safe attachment.
+
+Commands and exact payload fields are in README.md. Local acceptance evidence
+is in evidence/phase2-context-acceptance.json. New Java tests verify the API with
+PostgreSQL; Python tests verify batch contracts and partial-write recovery. No
+model quality improvement, cloud deployment, automated ordering, live prediction
+feed or automatic source scheduling is claimed by this deliverable.
+
+
+## AI-assisted briefing: explain the boundary
+
+The model chooses an ordering of approved next checks. Java computes and displays the facts.
+For example, 92 expected and 89 counted remains a three-unit discrepancy regardless of the
+model response. A checklist suggestion is not an action performed. The manager still decides.
+
+Request flow: authenticated manager + CSRF -> load authorized case and compatible context ->
+shared database rate gate -> bounded structured evidence -> OpenAI strict JSON selection ->
+validate checklist IDs -> Java wording with evidence references -> review-only browser draft.
+No database transaction or row lock spans the network call. Only the throttle timestamp is written.
+
+Why not arbitrary prose? A valid JSON schema cannot establish truth. Constraining output to
+approved IDs prevents invented facts from reaching the page. Notes are excluded, so conflicting
+or malicious notes require manual review rather than model interpretation. This sacrifices a
+richer narrative in exchange for a small, testable surface. AI selection can still be unhelpful;
+human review remains necessary. No measured accuracy or productivity benefit is claimed.
+
+Why not RAG? Each case and its optional frozen context already fit in a small structured request.
+Retrieval infrastructure would add access-control and indexing problems without an established need.
+Why not an agent? The use case needs advice, not autonomous workflow or inventory mutations.
+
+Failure policy: disabled/missing key, provider failure, refusal, timeout, incomplete output or
+invalid IDs -> unavailable message; no guessed replacement presented as AI. The normal app
+still works. One shared admission per ten seconds limits both instances together, but it is not
+a monthly budget. Provider calls are not automatically retried. Credentials and provider error
+bodies are never included in API errors. The feature stays disabled until explicitly configured.
+
+Verification uses simulated HTTP responses, PostgreSQL API tests and browser fixtures. These
+prove adapter and failure behavior, not live model usefulness. Future work: compare AI checklist
+ordering with a deterministic baseline on reviewed cases, then consider reviewed-note extraction,
+privacy controls and audited drafts only if the extra complexity is justified.

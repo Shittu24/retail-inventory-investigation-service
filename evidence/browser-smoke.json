@@ -10,5 +10,9 @@
   "credentials_not_in_browser_storage": true,
   "reload_requires_sign_in": true,
   "mobile_no_page_overflow": true,
+  "ai_disabled_failure_preserves_evidence": true,
+  "ai_success_rendering_fixture_only": true,
+  "ai_failure_clears_previous_draft": true,
+  "ai_manager_only_ui": true,
   "uncaught_browser_errors": 0
 }

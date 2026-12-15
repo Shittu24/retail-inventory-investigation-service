@@ -1,0 +1,37 @@
+{
+  "checked_at_utc": "2026-12-14T12:34:58.323415+00:00",
+  "java": {
+    "tests": 60,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "python_importer_tests": 19,
+  "current_checks": {
+    "full_saved_batch_validation": true,
+    "isolated_api_browser_acceptance": true,
+    "manual_browser_regression": true,
+    "persistent_workspace_enriched_cases": 3,
+    "persistent_workspace_idempotent_rerun": true,
+    "phase1_context_remains_unavailable": true,
+    "source_artifact_fingerprints_unchanged": true,
+    "updated_pdf_pages_visually_reviewed": true
+  },
+  "scope": "Frozen same-run context; no model retraining or cloud deployment",
+  "historical_not_rerun": [
+    "model accuracy benchmarks",
+    "SQL performance benchmark",
+    "AWS deployment"
+  ],
+  "code_sha256": {
+    "src/main/java/com/ibrahimshittu/inventory/investigation/AnalyticsContextController.java": "6dd3d425f695fd35110b80e99c6b23d8cbbe096ea1b9c6d2a34c45b949aec4b3",
+    "src/main/java/com/ibrahimshittu/inventory/investigation/AnalyticsContextRequest.java": "bd914f191d15f9ff22adb7e80ed56607577c39c0e7358757677e31f8f726d96a",
+    "src/main/java/com/ibrahimshittu/inventory/investigation/AnalyticsContextService.java": "6929ac9decdcc395bb9996fcc6022f0baf0a66d03a009c7eb768e0c31f5ee262",
+    "scripts/import_phase2.py": "4339429a41790444a2c6867f708392aaf4c787e28752b31c566be337419d3df6",
+    "scripts/test_import_phase2.py": "d860674131edb049c18cde66b23555e45bd74611cb209bdcacca1c35b90f2b44",
+    "scripts/phase2_context_smoke.py": "b10caed983f1909e11f37e9fe79b89eed0129b74505cf41b31f025c56cfa1da1",
+    "src/main/resources/static/app.js": "80c5d97fa6ebfa22b7cd1a1687735e9a8ad9184ac2301c9166761837a2d2e2f3",
+    "src/main/resources/static/index.html": "04a95fe8fa404f405b9a6b908afbd6f4ee476ff9f780374962437f4a32e054d2",
+    "src/main/resources/db/migration/V6__investigation_analytics_context.sql": "69de2580d93d963e37807db11266d817b18d0c4d5f4f608a249b4e3c39f44119"
+  }
+}

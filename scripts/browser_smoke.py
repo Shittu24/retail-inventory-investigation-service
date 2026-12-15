@@ -57,6 +57,27 @@ def main():
             expect(page.locator("#detail-description")).to_have_text(note)
             assert page.evaluate("window.untrustedExecuted === undefined")
             assert page.locator("#detail-description img").count() == 0
+            # Default-disabled provider must leave the case usable. Render success is a UI fixture,
+            # not a claim of a live provider call (the Java tests cover the HTTP adapter).
+            page.locator("#ai-generate").click()
+            expect(page.locator("#ai-error")).to_contain_text("unavailable")
+            expect(page.locator("#detail-variance")).to_have_text("-3")
+            draft = {"status": "AI_ASSISTED_DRAFT", "generatedAt": "2026-12-14T12:00:00Z",
+                     "facts": [{"reference": "COUNT", "text": "Expected 92, counted 89, variance -3 units."}],
+                     "suggestedChecks": [{"text": "Consider verifying the count.", "references": ["COUNT"]}]}
+            page.route("**/ai-briefing", lambda route: route.fulfill(json=draft))
+            page.locator("#ai-generate").click()
+            expect(page.locator("#ai-result")).to_contain_text("[COUNT]")
+            page.locator("#ai-section").scroll_into_view_if_needed()
+            page.screenshot(path=str(output / "ai-draft-desktop.png"), full_page=True)
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.screenshot(path=str(output / "ai-draft-mobile.png"), full_page=True)
+            assert page.locator("#detail-dialog").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            page.set_viewport_size({"width": 1440, "height": 1000})
+            page.unroute("**/ai-briefing")
+            page.locator("#ai-generate").click()
+            expect(page.locator("#ai-error")).to_contain_text("unavailable")
+            expect(page.locator("#ai-result")).to_be_empty()
             page.locator('#assignment-form [name="assignee"]').fill("associate-1")
             page.get_by_role("button", name="Assign", exact=True).click()
             expect(page.get_by_role("button", name="Start investigation", exact=True)).to_be_visible()
@@ -87,6 +108,7 @@ def main():
             login("associate-1", stack.ENVIRONMENT["ASSOCIATE_ONE_PASSWORD"])
             expect(page.locator("#investigation-rows tr")).to_have_count(1)
             page.get_by_role("button", name="View SKU-00001 at ST-0001").click()
+            expect(page.locator("#ai-section")).not_to_be_visible()
             expect(page.locator("#assignment-form")).not_to_be_visible()
             page.get_by_role("button", name="Start investigation", exact=True).click()
             expect(page.locator("#detail-status")).to_have_text("In progress")
@@ -126,6 +148,8 @@ def main():
             "invalid_login_and_equal_counts": True, "filters_and_network_failure": True,
             "untrusted_notes_rendered_as_text": True, "credentials_not_in_browser_storage": True,
             "reload_requires_sign_in": True, "mobile_no_page_overflow": True,
+            "ai_disabled_failure_preserves_evidence": True, "ai_success_rendering_fixture_only": True,
+            "ai_failure_clears_previous_draft": True, "ai_manager_only_ui": True,
             "uncaught_browser_errors": 0}, indent=2) + "\n")
         print("PASS: browser workflow, permissions, errors, safe text rendering and mobile layout", flush=True)
     finally:
