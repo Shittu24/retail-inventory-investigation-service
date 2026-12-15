@@ -62,6 +62,13 @@ function signOut(reason = "") {
   ui("outbox-list").replaceChildren();
   ui("receipt-list").replaceChildren();
   ui("detail-facts").replaceChildren();
+  ui("source-evidence-facts").replaceChildren();
+  ui("source-evidence-note").textContent = "";
+  ui("analytics-content").hidden = true;
+  ui("analytics-review-form").hidden = true;
+  ui("analytics-message").textContent = "";
+  ui("analytics-facts").replaceChildren();
+  ui("analytics-days").replaceChildren();
   for (const id of [
     "detail-description",
     "detail-resolution",
@@ -443,6 +450,9 @@ async function loadDetail(id) {
   const item = await request(`/investigations/${id}`);
   const history = await request(`/investigations/${id}/history?size=20`);
   state.selected = item;
+  ui("ai-section").hidden = state.user.role !== "MANAGER";
+  ui("ai-result").replaceChildren();
+  ui("ai-error").textContent = "";
   ui("detail-title").textContent = item.sku;
   ui("detail-status").textContent = statusNames[item.status];
   ui("detail-status").className = `badge ${item.status}`;
@@ -458,11 +468,25 @@ async function loadDetail(id) {
     ["Observed", formatDate(item.observedAt)],
     ["Created", formatDate(item.createdAt)],
     ["Record ID", item.id],
-    ["Source system", item.sourceSystem],
-    ["Source run", item.sourceRunId],
-    ["Reconciliation", item.reconciliationId],
   ]) {
     ui("detail-facts").append(element("dt", label), element("dd", value));
+  }
+  // Source labels describe provenance, not a model's opinion about the case.
+  const fromPhase1 = item.sourceSystem === "phase1-reconciliation";
+  const fromPhase2 = item.sourceSystem === "phase2-reconciliation";
+  ui("source-evidence-note").textContent = fromPhase1
+    ? "Imported Phase 1 count evidence. Expected stock is the balance before count correction. Priority is an import setting, not a risk prediction."
+    : fromPhase2
+      ? "Imported Phase 2 observed count evidence. Expected stock includes receipts and sales before correction. Predictions are separate context below."
+      : "Evidence supplied by the creating client. The source reference identifies the original count; it does not establish the cause of the discrepancy.";
+  ui("source-evidence-facts").replaceChildren();
+  for (const [label, value] of [
+    ["Source system", item.sourceSystem],
+    [fromPhase1 ? "Dataset ID (import namespace)" : "Source run", item.sourceRunId],
+    ["Original count ID", item.reconciliationId],
+    ["Observation timestamp (with offset)", item.observedAt],
+  ]) {
+    ui("source-evidence-facts").append(element("dt", label), element("dd", value));
   }
   ui("resolution-section").hidden = item.status !== "RESOLVED";
   ui("detail-resolution").textContent = item.resolution || "";
@@ -487,7 +511,68 @@ async function loadDetail(id) {
     );
   appendHistory(history);
   ui("detail-content").hidden = false;
+  await loadAnalytics(id);
 }
+
+async function loadAnalytics(id, reviewDate = "") {
+  ui("ai-result").replaceChildren();
+  ui("ai-error").textContent = "";
+  ui("analytics-content").hidden = true;
+  ui("analytics-facts").replaceChildren();
+  ui("analytics-days").replaceChildren();
+  ui("analytics-message").textContent = "Loading analytical context…";
+  try {
+    const suffix = reviewDate ? `?reviewDate=${encodeURIComponent(reviewDate)}` : "";
+    const view = await request(`/investigations/${id}/analytics-context${suffix}`);
+    if (!view.snapshot) {
+      ui("analytics-review-form").hidden = !reviewDate;
+      ui("analytics-message").textContent = reviewDate
+        ? "No prediction snapshot was available on this simulation review date."
+        : "No compatible prediction snapshot is attached. Missing context does not mean low risk.";
+      return;
+    }
+    const data = view.snapshot.data;
+    ui("analytics-review-form").hidden = false;
+    ui("analytics-review-date").value = view.reviewDate;
+    ui("analytics-message").textContent = "Reviewing saved model output using the simulation date below, not today's calendar date.";
+    for (const [label, value] of [
+      ["Simulation run", data.runId], ["Snapshot as of (day end)", data.asOf],
+      ["Training labels end", data.trainingLabelsEnd],
+      ["Attached by", view.snapshot.attachedBy],
+      ["Risk model SHA-256", data.risk.modelSha256],
+      ["Forecast model SHA-256", data.forecast.modelSha256],
+    ]) {
+      ui("analytics-facts").append(element("dt", label), element("dd", value));
+    }
+    const risk = data.risk;
+    const riskFreshness = view.riskFreshness === "EXPIRED" ? "EXPIRED - historical context only" : "Within its target window";
+    ui("analytics-risk").textContent = risk.coverage === "UNKNOWN"
+      ? "UNKNOWN - no completed counts in the prior 28 days; no risk class is presented."
+      : `${risk.riskClass} predicted risk · ${riskFreshness}. Target: ${risk.targetStart} to ${risk.targetEnd}. Prior 28-day completed counts: ${risk.completedCountsLast28Days}.`;
+    ui("analytics-probabilities").textContent = risk.coverage === "UNKNOWN" ? "" :
+      `Model probabilities: LOW ${(risk.pLow * 100).toFixed(1)}% · MEDIUM ${(risk.pMedium * 100).toFixed(1)}% · HIGH ${(risk.pHigh * 100).toFixed(1)}%.`;
+    const forecast = data.forecast;
+    const sum = forecast.days.reduce((total, day) => total + day.predictedUnits, 0);
+    ui("analytics-forecast").textContent = forecast.coverage === "UNAVAILABLE"
+      ? "Forecast unavailable; no zero forecast is substituted."
+      : `${sum.toFixed(1)} predicted units across the original 14-day horizon. ${view.forecastFreshness === "EXPIRED" ? "EXPIRED - historical context only." : "Within its target window."}`;
+    for (const day of forecast.days) {
+      const row = element("tr");
+      row.append(element("td", day.targetDate), element("td", day.predictedUnits.toFixed(2)));
+      ui("analytics-days").append(row);
+    }
+    ui("analytics-content").hidden = false;
+  } catch {
+    // The original evidence remains usable if this optional read fails.
+    ui("analytics-review-form").hidden = true;
+    ui("analytics-message").textContent = "Analytical context is temporarily unavailable. Original count evidence remains visible.";
+  }
+}
+
+ui("analytics-review-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  task(() => loadAnalytics(state.selected.id, ui("analytics-review-date").value), "detail-error");
+});
 
 function appendHistory(history) {
   for (const event of history) {
@@ -633,3 +718,22 @@ ui("refresh-notifications").addEventListener("click", () =>
     await loadNotifications();
   }),
 );
+
+// The server returns validated, fixed wording rather than arbitrary model text.
+ui("ai-generate").addEventListener("click", (event) => {
+  task(async () => {
+    ui("ai-result").replaceChildren();
+    const id = state.selected.id;
+    const date = ui("analytics-review-form").hidden ? "" : ui("analytics-review-date").value;
+    const suffix = date ? `?reviewDate=${encodeURIComponent(date)}` : "";
+    const draft = await request(`/investigations/${id}/ai-briefing${suffix}`, "POST", {});
+    if (state.selected?.id !== id) return;
+    ui("ai-result").append(element("p", `Draft generated ${formatDate(draft.generatedAt)}. Review before acting.`));
+    const facts = element("ul");
+    for (const fact of draft.facts) facts.append(element("li", `[${fact.reference}] ${fact.text}`));
+    ui("ai-result").append(facts, element("h4", "Suggested checks - not actions taken"));
+    const checks = element("ol");
+    for (const check of draft.suggestedChecks) checks.append(element("li", `${check.text} [${check.references.join(", ")}]`));
+    ui("ai-result").append(checks);
+  }, "ai-error", event.currentTarget);
+});

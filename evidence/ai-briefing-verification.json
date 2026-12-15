@@ -1,0 +1,49 @@
+{
+  "verified_on": "2026-12-14",
+  "environment": "Local Java 21, PostgreSQL Testcontainers, Docker, Chromium",
+  "java": {
+    "tests": 82,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "python_importer_tests": 19,
+  "browser_acceptance": {
+    "environment": "local Chromium and disposable Docker stack",
+    "manager_create_assign": true,
+    "associate_scope_and_resolve": true,
+    "history_and_variance": true,
+    "notification_receipt": true,
+    "invalid_login_and_equal_counts": true,
+    "filters_and_network_failure": true,
+    "untrusted_notes_rendered_as_text": true,
+    "credentials_not_in_browser_storage": true,
+    "reload_requires_sign_in": true,
+    "mobile_no_page_overflow": true,
+    "ai_disabled_failure_preserves_evidence": true,
+    "ai_success_rendering_fixture_only": true,
+    "ai_failure_clears_previous_draft": true,
+    "ai_manager_only_ui": true,
+    "uncaught_browser_errors": 0
+  },
+  "provider_tests": "Simulated local HTTP responses; no live API key or paid provider call",
+  "ai_feature_tests": 22,
+  "live_provider_quality_evaluated": false,
+  "live_provider_enabled": false,
+  "persistent_workspace_disabled_provider_preserves_case": true,
+  "ai_authority": "Manager-only draft; model selects approved check IDs; Java owns facts and all displayed wording",
+  "handbooks_rendered_and_visually_verified": true,
+  "analytics_historical_pages_preserved": {
+    "phase1": 85,
+    "phase2": 184
+  },
+  "inherited_evidence": "Phase 1 import and Phase 2 saved-batch acceptance artifacts are from the preceding integration. No model-quality or AWS tests rerun.",
+  "code_sha256": {
+    "src/main/java/com/ibrahimshittu/inventory/investigation/AiBriefingController.java": "818c5ae367d09952ffb01c0c06c70502495ac5ab271c942a8a318b329c81362c",
+    "src/main/java/com/ibrahimshittu/inventory/investigation/AiBriefingProvider.java": "6b34990cfc64fac83a91f633266fbaed14aeccac74a42b035f9069d209f357a4",
+    "src/main/java/com/ibrahimshittu/inventory/investigation/AiBriefingService.java": "587e02f03e1c85c2c529c204794318f46cb3a78f10e2f55cf770b4126cca0d4c",
+    "src/main/resources/db/migration/V7__ai_request_gate.sql": "b8a13f8cc8933bafb8445e0ac520265d9e39267fc1ea7b8d540d6bbf36387784",
+    "src/main/resources/static/app.js": "2a7839df0ce760c18a54102207a292a8269031196b074172335a3444412a788f",
+    "scripts/browser_smoke.py": "595e1531a02c8360fa18ef4154fb386152641e5547e8cb13a75b3bee25e6d021"
+  }
+}

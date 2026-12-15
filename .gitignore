@@ -46,3 +46,10 @@ __pycache__/
 *.tfvars
 *.tfvars.json
 crash.log
+
+# Local render scratch files and personal resume exports.
+/tmp/
+/output/*
+!/output/pdf/
+/output/pdf/*
+!/output/pdf/retail-investigation-project-handbook.pdf

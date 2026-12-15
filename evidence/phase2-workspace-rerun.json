@@ -1,0 +1,369 @@
+{
+  "schema_version": 1,
+  "mode": "apply",
+  "status": "completed",
+  "source_offset_assumption": "+00:00",
+  "run_id": "shrink-392d-seed42-v1",
+  "as_of": "2027-01-27",
+  "risk_rows_validated": 4500,
+  "forecast_rows_validated": 63000,
+  "source_sha256": {
+    "output/phase2/risk-batch-2027-01-27/manifest.json": "d7e5aadf4c3e58beafcb7bba042fca1b496905ab4df03c420c87a218861dd90e",
+    "output/phase2/risk-batch-2027-01-27/predictions.sqlite": "3e28bec0905c9a11e6688061854cbc9d72dc6ebd865f87a4acda5f383eb811e5",
+    "output/phase2/forecast14-batch-2027-01-27/manifest.json": "62505e05cb64275cf5bbedc1c509ffef8d2140988936af4e6dcfc6537dc59fdb",
+    "output/phase2/forecast14-batch-2027-01-27/predictions.sqlite": "5a323107a46a67799033b296124ddaec3dc806d436d6acdfc12f67fa0f597249",
+    "output/phase2/risk-model-v1/final-model.joblib": "86d21881dee5f72571a226e807cec298ae9310bdad37663c81d0f5bb6ac8518d",
+    "output/phase2/forecast-coverage-v1/final-14.joblib": "f0bfcbe6ef5566d0547e7deb9b404cf46ed659d57b2bf810a6545f6a4ddd5249",
+    "output/phase2/shrink-392d-seed42-v1/manifest.json": "a2501c2b6cc04005b79042431a8a7f03536edd2d347df9bf738f92aab3e1ce26",
+    "output/phase2/shrink-392d-seed42-v1/operational/physical_count.csv": "95f68b5e25042bf94e573dceb096dbbffb07c951b6608230c35b763711562978",
+    "output/phase2/shrink-392d-seed42-v1/operational/inventory_snapshot.csv": "e3a0d61139f4cce419c217b32d1e9282ad3a2ca634a6dce912eafabec0d33568"
+  },
+  "records": [
+    {
+      "status": "already_attached",
+      "payload": {
+        "sourceSystem": "phase2-reconciliation",
+        "sourceRunId": "shrink-392d-seed42-v1",
+        "reconciliationId": "CNT-00210524",
+        "storeId": "ST-0001",
+        "sku": "SKU-00049",
+        "expectedQuantity": 61,
+        "countedQuantity": 58,
+        "observedAt": "2027-01-27T22:32:50+00:00",
+        "priority": "MEDIUM",
+        "description": "Observed Phase 2 simulated count discrepancy. Expected = prior baseline + receipts - sales, before correction. Naive simulation time interpreted as UTC. Priority is an import setting; cause is unknown."
+      },
+      "context": {
+        "runId": "shrink-392d-seed42-v1",
+        "storeId": "ST-0001",
+        "sku": "SKU-00049",
+        "asOf": "2027-01-27",
+        "trainingLabelsEnd": "2026-12-02",
+        "historySha256": "b72fbefc69af3898c45d308c1e5b86ae159323b6e1f590113989db48a5f20048",
+        "artifactSha256": "8c832375ad92b4405f9adc29f59726c08d5c68669777f30a64396b0979963f12",
+        "risk": {
+          "coverage": "AVAILABLE",
+          "completedCountsLast28Days": 1,
+          "modelSha256": "86d21881dee5f72571a226e807cec298ae9310bdad37663c81d0f5bb6ac8518d",
+          "targetStart": "2027-01-28",
+          "targetEnd": "2027-02-24",
+          "riskClass": "LOW",
+          "pLow": 0.5108121416218138,
+          "pMedium": 0.36547418383870456,
+          "pHigh": 0.12371367453948162
+        },
+        "forecast": {
+          "coverage": "AVAILABLE",
+          "modelSha256": "f0bfcbe6ef5566d0547e7deb9b404cf46ed659d57b2bf810a6545f6a4ddd5249",
+          "days": [
+            {
+              "horizon": 1,
+              "targetDate": "2027-01-28",
+              "predictedUnits": 1.9042492086299285
+            },
+            {
+              "horizon": 2,
+              "targetDate": "2027-01-29",
+              "predictedUnits": 2.3011176849823185
+            },
+            {
+              "horizon": 3,
+              "targetDate": "2027-01-30",
+              "predictedUnits": 2.6302471182225875
+            },
+            {
+              "horizon": 4,
+              "targetDate": "2027-01-31",
+              "predictedUnits": 2.1147980056441704
+            },
+            {
+              "horizon": 5,
+              "targetDate": "2027-02-01",
+              "predictedUnits": 1.7329653799545865
+            },
+            {
+              "horizon": 6,
+              "targetDate": "2027-02-02",
+              "predictedUnits": 1.7329653799545865
+            },
+            {
+              "horizon": 7,
+              "targetDate": "2027-02-03",
+              "predictedUnits": 1.8314724553899155
+            },
+            {
+              "horizon": 8,
+              "targetDate": "2027-02-04",
+              "predictedUnits": 1.9153400989385556
+            },
+            {
+              "horizon": 9,
+              "targetDate": "2027-02-05",
+              "predictedUnits": 2.3011176849823185
+            },
+            {
+              "horizon": 10,
+              "targetDate": "2027-02-06",
+              "predictedUnits": 2.6302471182225875
+            },
+            {
+              "horizon": 11,
+              "targetDate": "2027-02-07",
+              "predictedUnits": 2.1147980056441704
+            },
+            {
+              "horizon": 12,
+              "targetDate": "2027-02-08",
+              "predictedUnits": 1.7329653799545865
+            },
+            {
+              "horizon": 13,
+              "targetDate": "2027-02-09",
+              "predictedUnits": 1.7329653799545865
+            },
+            {
+              "horizon": 14,
+              "targetDate": "2027-02-10",
+              "predictedUnits": 1.819056669518956
+            }
+          ]
+        }
+      },
+      "investigation_id": "15f8c97b-24c3-4689-bf98-ea5f15f2f3a8",
+      "parent": "verified_existing",
+      "http_status": 200
+    },
+    {
+      "status": "already_attached",
+      "payload": {
+        "sourceSystem": "phase2-reconciliation",
+        "sourceRunId": "shrink-392d-seed42-v1",
+        "reconciliationId": "CNT-00210534",
+        "storeId": "ST-0001",
+        "sku": "SKU-00146",
+        "expectedQuantity": 100,
+        "countedQuantity": 98,
+        "observedAt": "2027-01-27T22:31:50+00:00",
+        "priority": "MEDIUM",
+        "description": "Observed Phase 2 simulated count discrepancy. Expected = prior baseline + receipts - sales, before correction. Naive simulation time interpreted as UTC. Priority is an import setting; cause is unknown."
+      },
+      "context": {
+        "runId": "shrink-392d-seed42-v1",
+        "storeId": "ST-0001",
+        "sku": "SKU-00146",
+        "asOf": "2027-01-27",
+        "trainingLabelsEnd": "2026-12-02",
+        "historySha256": "b72fbefc69af3898c45d308c1e5b86ae159323b6e1f590113989db48a5f20048",
+        "artifactSha256": "8c832375ad92b4405f9adc29f59726c08d5c68669777f30a64396b0979963f12",
+        "risk": {
+          "coverage": "AVAILABLE",
+          "completedCountsLast28Days": 8,
+          "modelSha256": "86d21881dee5f72571a226e807cec298ae9310bdad37663c81d0f5bb6ac8518d",
+          "targetStart": "2027-01-28",
+          "targetEnd": "2027-02-24",
+          "riskClass": "HIGH",
+          "pLow": 0.0969924245663275,
+          "pMedium": 0.23914447473038425,
+          "pHigh": 0.6638631007032882
+        },
+        "forecast": {
+          "coverage": "AVAILABLE",
+          "modelSha256": "f0bfcbe6ef5566d0547e7deb9b404cf46ed659d57b2bf810a6545f6a4ddd5249",
+          "days": [
+            {
+              "horizon": 1,
+              "targetDate": "2027-01-28",
+              "predictedUnits": 3.691710045726568
+            },
+            {
+              "horizon": 2,
+              "targetDate": "2027-01-29",
+              "predictedUnits": 4.449872431227224
+            },
+            {
+              "horizon": 3,
+              "targetDate": "2027-01-30",
+              "predictedUnits": 5.182264280146601
+            },
+            {
+              "horizon": 4,
+              "targetDate": "2027-01-31",
+              "predictedUnits": 4.060965869882825
+            },
+            {
+              "horizon": 5,
+              "targetDate": "2027-02-01",
+              "predictedUnits": 3.3788373549084105
+            },
+            {
+              "horizon": 6,
+              "targetDate": "2027-02-02",
+              "predictedUnits": 3.3788373549084105
+            },
+            {
+              "horizon": 7,
+              "targetDate": "2027-02-03",
+              "predictedUnits": 3.527447462340214
+            },
+            {
+              "horizon": 8,
+              "targetDate": "2027-02-04",
+              "predictedUnits": 3.7022144282212834
+            },
+            {
+              "horizon": 9,
+              "targetDate": "2027-02-05",
+              "predictedUnits": 4.439340097105655
+            },
+            {
+              "horizon": 10,
+              "targetDate": "2027-02-06",
+              "predictedUnits": 5.182264280146601
+            },
+            {
+              "horizon": 11,
+              "targetDate": "2027-02-07",
+              "predictedUnits": 4.059208670619571
+            },
+            {
+              "horizon": 12,
+              "targetDate": "2027-02-08",
+              "predictedUnits": 3.3788373549084105
+            },
+            {
+              "horizon": 13,
+              "targetDate": "2027-02-09",
+              "predictedUnits": 3.3788373549084105
+            },
+            {
+              "horizon": 14,
+              "targetDate": "2027-02-10",
+              "predictedUnits": 3.524139849800328
+            }
+          ]
+        }
+      },
+      "investigation_id": "d121cb48-fe3b-40b4-b424-f940a47c4177",
+      "parent": "verified_existing",
+      "http_status": 200
+    },
+    {
+      "status": "already_attached",
+      "payload": {
+        "sourceSystem": "phase2-reconciliation",
+        "sourceRunId": "shrink-392d-seed42-v1",
+        "reconciliationId": "CNT-00210539",
+        "storeId": "ST-0001",
+        "sku": "SKU-00181",
+        "expectedQuantity": 41,
+        "countedQuantity": 30,
+        "observedAt": "2027-01-27T22:00:21+00:00",
+        "priority": "MEDIUM",
+        "description": "Observed Phase 2 simulated count discrepancy. Expected = prior baseline + receipts - sales, before correction. Naive simulation time interpreted as UTC. Priority is an import setting; cause is unknown."
+      },
+      "context": {
+        "runId": "shrink-392d-seed42-v1",
+        "storeId": "ST-0001",
+        "sku": "SKU-00181",
+        "asOf": "2027-01-27",
+        "trainingLabelsEnd": "2026-12-02",
+        "historySha256": "b72fbefc69af3898c45d308c1e5b86ae159323b6e1f590113989db48a5f20048",
+        "artifactSha256": "8c832375ad92b4405f9adc29f59726c08d5c68669777f30a64396b0979963f12",
+        "risk": {
+          "coverage": "AVAILABLE",
+          "completedCountsLast28Days": 7,
+          "modelSha256": "86d21881dee5f72571a226e807cec298ae9310bdad37663c81d0f5bb6ac8518d",
+          "targetStart": "2027-01-28",
+          "targetEnd": "2027-02-24",
+          "riskClass": "HIGH",
+          "pLow": 0.10527998936053036,
+          "pMedium": 0.16031879003495703,
+          "pHigh": 0.7344012206045126
+        },
+        "forecast": {
+          "coverage": "AVAILABLE",
+          "modelSha256": "f0bfcbe6ef5566d0547e7deb9b404cf46ed659d57b2bf810a6545f6a4ddd5249",
+          "days": [
+            {
+              "horizon": 1,
+              "targetDate": "2027-01-28",
+              "predictedUnits": 2.723300684612795
+            },
+            {
+              "horizon": 2,
+              "targetDate": "2027-01-29",
+              "predictedUnits": 3.2753310145938337
+            },
+            {
+              "horizon": 3,
+              "targetDate": "2027-01-30",
+              "predictedUnits": 3.8382706898993537
+            },
+            {
+              "horizon": 4,
+              "targetDate": "2027-01-31",
+              "predictedUnits": 2.9964938630657705
+            },
+            {
+              "horizon": 5,
+              "targetDate": "2027-02-01",
+              "predictedUnits": 2.484240532680786
+            },
+            {
+              "horizon": 6,
+              "targetDate": "2027-02-02",
+              "predictedUnits": 2.484240532680786
+            },
+            {
+              "horizon": 7,
+              "targetDate": "2027-02-03",
+              "predictedUnits": 2.617912751950294
+            },
+            {
+              "horizon": 8,
+              "targetDate": "2027-02-04",
+              "predictedUnits": 2.723300684612795
+            },
+            {
+              "horizon": 9,
+              "targetDate": "2027-02-05",
+              "predictedUnits": 3.2753310145938337
+            },
+            {
+              "horizon": 10,
+              "targetDate": "2027-02-06",
+              "predictedUnits": 3.8382706898993537
+            },
+            {
+              "horizon": 11,
+              "targetDate": "2027-02-07",
+              "predictedUnits": 2.9893452400800173
+            },
+            {
+              "horizon": 12,
+              "targetDate": "2027-02-08",
+              "predictedUnits": 2.484240532680786
+            },
+            {
+              "horizon": 13,
+              "targetDate": "2027-02-09",
+              "predictedUnits": 2.484240532680786
+            },
+            {
+              "horizon": 14,
+              "targetDate": "2027-02-10",
+              "predictedUnits": 2.5922804956434833
+            }
+          ]
+        }
+      },
+      "investigation_id": "eaa71720-a52b-4a3b-b59a-445fa0e795c5",
+      "parent": "verified_existing",
+      "http_status": 200
+    }
+  ],
+  "counts": {
+    "already_attached": 3
+  },
+  "updated_at_utc": "2026-12-14T12:34:21.601143+00:00"
+}

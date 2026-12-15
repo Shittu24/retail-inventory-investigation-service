@@ -24,6 +24,8 @@ PROJECT = "investigation-smoke-" + uuid.uuid4().hex[:12]
 COMPOSE_FILES = ["compose.yaml"]
 ENVIRONMENT = os.environ.copy()
 ENVIRONMENT.update({
+    # Acceptance runs must never inherit paid-provider credentials from the host.
+    "AI_ENABLED": "false", "OPENAI_API_KEY": "", "OPENAI_MODEL": "",
     "DB_PASSWORD": secrets.token_urlsafe(24),
     "MANAGER_PASSWORD": secrets.token_urlsafe(24),
     "ASSOCIATE_ONE_PASSWORD": secrets.token_urlsafe(24),

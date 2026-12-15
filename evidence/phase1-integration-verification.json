@@ -1,0 +1,25 @@
+{
+  "checked_at_utc": "2026-12-14T01:09:05.874417+00:00",
+  "current_checks": {
+    "importer_unit_tests": 11,
+    "full_export_dry_run": true,
+    "three_record_integration_acceptance": true,
+    "manual_browser_regression": true,
+    "local_workspace_open_imports": 3,
+    "source_files_unchanged": true,
+    "updated_pdf_pages_visually_reviewed": true
+  },
+  "historical_not_rerun": [
+    "54 Java tests",
+    "SQL performance benchmark",
+    "AWS deployment and teardown"
+  ],
+  "scope": "Phase 1 integration; Phase 2 enrichment remains planned",
+  "code_sha256": {
+    "scripts\\import_phase1.py": "ecd38c6c697424c751ee4c0a0531f7406c6cf8075ccf897b0ef4a2375cdd5fdb",
+    "scripts\\test_import_phase1.py": "327c9617c5378374a878ba065f3cd2cfbf6a5c0459457f25c3221fea0ea9bdf4",
+    "scripts\\phase1_import_smoke.py": "895285d87bde61154ccf03302f682ae0a1a36c3be947b5af73a438d54e51e988",
+    "src\\main\\resources\\static\\app.js": "3b1349ed41c20999d7add87aaa6ced82b4ffbea8194362ac5f1ab317f14bd478",
+    "src\\main\\resources\\static\\index.html": "4a3afea061d78e56ab79527bce60f790d290383e7e4de136a2e1d595323c72ff"
+  }
+}

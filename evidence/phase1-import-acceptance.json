@@ -1,0 +1,16 @@
+{
+  "checked_at_utc": "2026-12-14T01:04:49.766056+00:00",
+  "environment": "disposable local Docker, two APIs, PostgreSQL, RabbitMQ, Chromium",
+  "source_reconciliation_sha256": "278f7b0588ad79d6f549b0d7b49c4d2cb8d330a146b418389f9f2d74cf057c65",
+  "validated_source_rows": 10178,
+  "imported": 3,
+  "duplicate_references_on_rerun": 3,
+  "original_evidence_matches": true,
+  "source_evidence_browser": true,
+  "mobile_no_overflow": true,
+  "assign_start_comment_resolve": true,
+  "ownership_denial": true,
+  "history_and_receipt": true,
+  "source_offset_assumption": "+00:00",
+  "phase2_enrichment": "not implemented"
+}

@@ -1,0 +1,20 @@
+{
+  "checked_at_utc": "2026-12-14T12:29:36.484067+00:00",
+  "environment": "local disposable Docker and Chromium; no cloud",
+  "run_id": "shrink-392d-seed42-v1",
+  "as_of": "2027-01-27",
+  "risk_rows_validated": 4500,
+  "forecast_rows_validated": 63000,
+  "imported_and_enriched": 3,
+  "exact_rerun_no_duplicates": true,
+  "source_predictions_match_api": true,
+  "unrelated_run_rejected": true,
+  "ownership_enforced": true,
+  "priority_unchanged": true,
+  "browser_risk_and_14_day_forecast": true,
+  "expired_context_flagged": true,
+  "future_snapshot_hidden": true,
+  "optional_read_failure_preserves_evidence": true,
+  "mobile_no_overflow": true,
+  "uncaught_browser_errors": 0
+}

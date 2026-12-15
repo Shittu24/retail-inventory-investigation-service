@@ -410,6 +410,48 @@
         </div>
         <p id="detail-description" class="preserve-text"></p>
         <dl id="detail-facts" class="facts"></dl>
+        <section aria-labelledby="source-evidence-title">
+          <h3 id="source-evidence-title">Source evidence</h3>
+          <p id="source-evidence-note"></p>
+          <dl id="source-evidence-facts" class="facts"></dl>
+        </section>
+        <section aria-labelledby="analytics-title">
+          <h3 id="analytics-title">Analytical context</h3>
+          <p id="analytics-message" role="status"></p>
+          <form id="analytics-review-form" hidden>
+            <label>Simulation review date
+              <input id="analytics-review-date" name="reviewDate" type="date" required />
+            </label>
+            <button type="submit" class="secondary">Review snapshot</button>
+          </form>
+          <div id="analytics-content" hidden>
+            <p class="subtle-tag">Frozen simulation predictions - not live store data</p>
+            <p>Issued after the simulated day closes. These predictions provide later context;
+              they did not predict this recorded count. Priority and original evidence are unchanged.</p>
+            <dl id="analytics-facts" class="facts"></dl>
+            <h4>Next 28 days: count-discovered shortage risk</h4>
+            <p id="analytics-risk"></p>
+            <p id="analytics-probabilities"></p>
+            <p>Risk describes a future count-discovered shortage category, not theft or a confirmed future loss.
+              No future outcome labels are available in this snapshot.</p>
+            <h4>Next 14 days: forecast fulfilled sales</h4>
+            <p id="analytics-forecast"></p>
+            <table aria-label="Daily forecast fulfilled sales">
+              <thead><tr><th>Target date</th><th>Predicted units</th></tr></thead>
+              <tbody id="analytics-days"></tbody>
+            </table>
+            <p>Sales forecasts alone do not determine stockouts or how much to reorder.</p>
+          </div>
+        </section>
+        <section id="ai-section" hidden aria-labelledby="ai-title">
+          <h3 id="ai-title">AI-assisted briefing</h3>
+          <p>Java supplies the facts; AI prioritizes suggested checks. Manager review required.
+            Notes are not sent to AI. Generating sends count identifiers and context coverage
+            to the configured provider. It never changes this investigation.</p>
+          <button id="ai-generate" class="secondary">Summarize investigation</button>
+          <p id="ai-error" class="error" role="alert"></p>
+          <div id="ai-result" aria-live="polite"></div>
+        </section>
         <section id="resolution-section" class="resolution-note" hidden>
           <h3>Resolution</h3>
           <p id="detail-resolution" class="preserve-text"></p>

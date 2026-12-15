@@ -389,3 +389,203 @@ This is a manually invoked deployment demonstration. GitHub CI validates the app
 Deployment lessons: select the digest associated with the intended ECR tag because repositories also contain provenance manifests. Run RabbitMQ diagnostics as the broker user so a startup health check cannot create a root-owned cookie. Validate the non-web worker through its completed notification receipt, not an HTTP health check it does not expose. Keep synthetic run IDs within the API's identifier contract. Refresh temporary AWS credentials before each Terraform operation, and retry only transient read-only status requests; blindly replaying a mutation after a timeout can duplicate work. The demo uses non-burstable compute after CPU-limited startup proved slow. Failed attempts and their cleanup outcomes are retained as audit evidence rather than presented as successful deployments.
 
 Verified December 11, 2026: the final AWS run passed all six acceptance assertions and sent zero external messages. Terraform destroy completed. An independent account check confirmed all four attempts' demo instances terminated, their VPCs and ECR repositories absent, their runtime parameters removed, and Terraform state empty. See `evidence/aws-demo.json`; the three earlier attempt files preserve failures and cleanup history. This demonstrates a temporary deployment, not a currently hosted service. The same acceptance scenario passed locally, and three isolated retry-boundary tests passed without AWS access.
+# Import Phase 1 observed shortages (local files)
+
+The first analytics integration reads the existing Phase 1 Power BI Gold export
+and original physical-count files. It creates investigations through the API;
+it does not write directly to PostgreSQL or change the simulation. Same-run Phase 2 risk and forecast enrichment is available separately below.
+
+From this repository, preview all rows without API access:
+
+```powershell
+python scripts/import_phase1.py --export-dir ../walmart-inventory-reconciliation/powerbi/data --counts-dir ../walmart-inventory-reconciliation/source/physical_count --dataset-id phase1-20260101-20260121-v1 --source-offset=+00:00 --report target/phase1-preview.json
+```
+
+To submit a small sample, use a new report name, add `--limit 3 --apply
+--base-url http://127.0.0.1:PORT`, and enter the manager password when prompted.
+Use the port printed by `python scripts/local_workspace.py start`. The password
+can alternatively come from `INVESTIGATION_PASSWORD`; it is never a command-line
+argument or report field. Non-loopback endpoints require HTTPS. HTTP redirects
+are rejected to avoid forwarding credentials.
+
+`--dataset-id` is a stable, operator-supplied namespace, **not** a recovered
+pipeline run ID. Keep it unchanged for the same dataset, including failed-run
+retries. `--source-offset=+00:00` explicitly interprets this synthetic dataset's
+timezone-naive timestamps as UTC; it is not a claim about real store timezones.
+Use the source's documented offset for other datasets. The importer does not
+infer daylight-saving changes. Original timezone-aware values retain their offset.
+
+Mapping: `count_id -> reconciliationId`, `store_id -> storeId`, `sku -> sku`,
+`expected_system_qty -> expectedQuantity`, `counted_qty -> countedQuantity`,
+and original `counted_at -> observedAt`. `sourceSystem` is
+`phase1-reconciliation`; `sourceRunId` holds the dataset namespace. Priority
+defaults to MEDIUM (override with `--priority`), not a risk-model result.
+
+Before writes, the importer checks export manifest hashes/row counts, unique
+count IDs, completed-count coverage, raw/Gold identity/status/date parity, counted
+quantities, and stock arithmetic. Expected quantity is baseline minus recorded
+sales, **before count correction**; variance is counted minus expected. Only
+negative variances are submitted. Other valid records are skipped. Invalid rows
+are reported; structural or manifest failures block the whole import.
+
+Reports include source fingerprints, explicit assumptions, payload previews and
+per-record results. Every API write obtains a fresh CSRF token. Reports checkpoint
+before and after each write. A timeout/5xx is uncertain: it may have committed.
+The importer stops, leaves remaining rows pending, and never automatically retries
+the POST. Inspect the report and server, then rerun with the same dataset ID and a
+new report file. A 409 means **duplicate reference**, not verified payload equality;
+no existing investigation is overwritten. A changed record with the same source
+reference needs investigation, not a new namespace to bypass duplicate protection.
+
+The browser's Source evidence section displays the original count, dataset ID,
+timestamp, and provenance. The service trusts the authorized client's evidence;
+the manifest check is integrity validation, not a cryptographic proof of origin.
+This is an explicitly run batch importer, not a scheduled data pipeline.
+
+Checks:
+
+```powershell
+python -m unittest discover -s scripts -p test_import_phase1.py
+python scripts/phase1_import_smoke.py --export-dir ../walmart-inventory-reconciliation/powerbi/data --counts-dir ../walmart-inventory-reconciliation/source/physical_count
+```
+
+The second command requires the local Docker image and Playwright/Chromium. It
+uses a disposable stack and validates the full export, imports three shortages,
+reruns without duplicates, checks browser evidence, and completes assignment,
+resolution, history and a simulated notification receipt. No cloud is contacted.
+
+
+## Same-run Phase 2 analytical context
+
+The service can attach a frozen 28-day count-discovered shortage risk score and
+14 daily fulfilled-sales forecasts to a **Phase 2** investigation. It does not
+join unrelated Phase 2 predictions to earlier Phase 1 cases. The local adapter
+uses `shrink-392d-seed42-v1`, simulation as-of `2027-01-27`, and actual shortage
+counts from that same run/day. These are synthetic dates, not a live feed.
+
+```powershell
+python scripts/import_phase2.py --analytics-root ../walmart-inventory-reconciliation --report target/phase2-preview.json
+```
+
+Dry-run validates all 4,500 risk rows and 63,000 daily forecast rows, but previews
+three observed shortages by default. `--limit` accepts 1-100. To apply, choose a
+new report name and add `--apply --base-url http://127.0.0.1:PORT`. The manager
+password is prompted or read from INVESTIGATION_PASSWORD; no password is placed
+in the report. No model is retrained or deserialized and no cloud is contacted.
+
+The adapter checks run/as-of/horizon/training-cutoff compatibility, model-file
+SHA-256 values, the warehouse's source-manifest identity, and the exact daily
+history fingerprint used by the prediction batches. It validates probabilities,
+class argmax, unique/complete forecast days, finite nonnegative values and matching
+position grids. Selected counts and baseline snapshots are compared with the
+hashed operational CSVs. Phase 2 expected stock = baseline + receipts - sales;
+variance = counted - expected, before count correction. Naive simulation times
+are explicitly interpreted as UTC. Source hashes document integrity, not a
+signature or proof of model accuracy. The adapter targets these frozen artifacts;
+it is not a general registry client or automatic scoring service.
+
+The importer creates the count-based investigation first, then attaches context.
+These two API calls are not one transaction. It checkpoints the parent ID before
+attachment. On an uncertain/failed write it stops without automatically retrying
+POST. Rerun with the same source identity and a new report: an existing parent is
+reused only after source/count/time equality checks, and identical context returns
+200 without another snapshot. A conflicting snapshot returns 409, not an overwrite.
+
+### API and storage contract
+
+- `POST /investigations/{id}/analytics-context`: manager-only, CSRF-protected;
+  returns 201 for a new snapshot or 200 for an identical repeat.
+- `GET /investigations/{id}/analytics-context`: manager or owning associate;
+  enforces ownership even when no context exists.
+- `GET .../analytics-context?reviewDate=2027-01-28`: selects the latest snapshot
+  issued on or before that simulation day. Future snapshots are not returned.
+- Flyway V6 adds an append-only JSONB context table keyed by investigation ID and
+  as-of date, with authenticated attachment actor/time. Existing evidence,
+  priority, workflow history and notification behavior are unchanged.
+
+The payload identifies run/store/SKU, as-of, training-label cutoff, history and
+artifact SHA-256, model hashes, risk target dates/probabilities and 14 forecast days.
+Only `phase2-reconciliation` parents with matching identities are eligible. The
+issue date cannot precede the observed count date. Risk probabilities must sum to
+one and agree with the selected class. The forecast grid must cover exactly days
+1-14 after issue, retaining fractional predictions. Request validation is not
+independent proof of provenance: the authorized importer remains a trust boundary.
+
+### Reading context in the browser
+
+The issue date represents the end of the simulated day. These predictions are
+**later context for the investigation**, not predictions that anticipated its
+already recorded shortage. The default review date is the saved issue date; it is
+not the computer clock. Change Simulation review date to inspect expiry or earlier
+availability. The API labels the risk expired after day 28 and the sales forecast
+expired after day 14. Within-target-window means temporal applicability only,
+not an accuracy guarantee or proof of current operational freshness.
+
+A missing snapshot stays unavailable, never LOW or zero. If no completed counts
+exist in the prior 28 days, the integration display policy withholds the risk class
+and probabilities as UNKNOWN; it does not relabel or retrain the saved model.
+A count recorded by the investigation inside that window prevents a contradictory
+zero-count coverage claim. Missing forecast coverage uses an empty grid explicitly
+marked unavailable. A failed context request clears the optional display while
+keeping original evidence accessible. Model probabilities are not promises of
+calibration; risk classes are not theft findings. Sales forecasts do not determine
+stockouts or reorder quantities. Priority remains the imported operational setting.
+
+### Verification
+
+```powershell
+python -m unittest discover -s scripts -p "test_import_phase*.py"
+python scripts/phase2_context_smoke.py --analytics-root ../walmart-inventory-reconciliation
+```
+
+The second command requires the built local image and Playwright/Chromium. It
+uses disposable containers and real saved artifacts. Current results are recorded
+in evidence/phase2-context-acceptance.json and evidence/phase2-context-verification.json.
+Java integration tests also cover run/position/date rejection, manager/owner/CSRF
+permissions, immutable/idempotent snapshots, missing/unknown coverage, invalid
+probabilities/forecast grids, historical selection and expiry. Older model-quality,
+SQL-performance and AWS results remain historical; this change does not rerun them.
+
+
+## Optional AI-assisted investigation briefing
+
+Managers can open a case and click **Summarize investigation**. Java assembles count evidence,
+source references, workflow state and compatible prediction coverage. The OpenAI Responses API
+selects up to three checks from a server-approved checklist. Java validates the IDs and renders
+fixed wording with evidence references. This is constrained AI-assisted prioritization, not a
+free-form chatbot, autonomous agent, theft detector or a new forecasting model.
+
+`POST /investigations/{id}/ai-briefing?reviewDate=YYYY-MM-DD` requires manager credentials and
+CSRF. Review date is optional and follows the existing simulation-context rules. Drafts are
+request-time views, not persisted decisions; refresh after changing a case. AI cannot write
+assignments, resolutions, inventory or orders. Original notes remain visible but their text is
+excluded from AI input, including descriptions, comments and resolutions. Review them manually.
+
+The provider is **disabled by default**. Tests use a local simulated provider and UI fixtures;
+no live model quality or paid API call has been verified. To enable later, configure these in the
+local process environment before `python scripts/local_workspace.py start`:
+
+- `AI_ENABLED=true`
+- `OPENAI_API_KEY` supplied securely outside Git (never in browser JavaScript)
+- `OPENAI_MODEL` set explicitly to a model supporting Responses strict structured outputs (no default; verify availability and pricing before enabling)
+
+The same optional variables are passed to both API containers. The production endpoint is fixed
+at `https://api.openai.com/v1/responses`; redirects are disabled. Requests use `store=false`,
+600 maximum output tokens, a five-second connect timeout and eight-second request timeout.
+A shared PostgreSQL gate admits at most one call every ten seconds across API instances;
+failed calls consume a slot. This is a rate limit, **not a spending cap**. Set a provider budget
+before enabling live calls. Nothing retries a provider call automatically.
+
+Provider errors, refusals, incomplete replies, unknown/duplicate checklist IDs or unexpected
+fields return a generic 503; throttling returns 429. The browser clears a previous draft after
+failure and keeps original evidence/workflow available. Free-form model prose is never displayed.
+The accepted response-body length is limited to 64 KiB; provider input is built only from a fixed
+set of bounded structured fields and forecast aggregates, never the complete history.
+
+Tradeoff: the checklist is deliberately small and the summary wording is deterministic. A rules-only
+checklist could be adequate; live evaluation must establish whether AI ordering adds value before
+claiming operational benefit. No RAG, vector database, semantic interpretation of notes, saved AI
+review history, production budget enforcement or live-provider evaluation is implemented.
+
+Official references: [Responses structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+and [API setup](https://developers.openai.com/api/docs/quickstart).

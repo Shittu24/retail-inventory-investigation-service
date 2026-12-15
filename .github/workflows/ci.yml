@@ -42,3 +42,7 @@ jobs:
           python3 -m playwright install --with-deps chromium
       - name: Verify browser workflow and permissions
         run: python3 scripts/browser_smoke.py
+      - name: Verify Phase 1 importer contracts and failure handling
+        run: python3 -m unittest discover -s scripts -p test_import_phase1.py
+      - name: Verify Phase 2 context contracts and partial-write recovery
+        run: python3 -m unittest discover -s scripts -p test_import_phase2.py
